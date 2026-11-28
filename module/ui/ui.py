@@ -253,10 +253,16 @@ class UI(ModuleBase):
         from module.ui.assets import GET_REWARD_CHECK
         return self.appear(GET_REWARD_CHECK, offset=REWARD_OFFSET)
 
-    def wait_reward_popup(self, page, timeout=5):
-        """点了领取类按钮后，等「获得奖励」弹窗出现（有动画，会晚一两秒）并关掉，回到 page"""
+    def wait_reward_popup(self, page, timeout=5, expected=True):
+        """
+        点了领取类按钮后，等「获得奖励」弹窗出现（有动画，会晚一两秒）并关掉，回到 page
+
+        Args:
+            expected: 这一步一定会弹奖励。糖果树收获、竞技场买票、素材秘境购买都没有弹窗（日志里每天两三条
+                「等待 GET_REWARD_CHECK 超时」的 WARNING 都是它们），传 False，等不到只记 info
+        """
         from module.ui.assets import GET_REWARD_CHECK
-        if self.wait_until_appear(GET_REWARD_CHECK, offset=REWARD_OFFSET, timeout=timeout):
+        if self.wait_until_appear(GET_REWARD_CHECK, offset=REWARD_OFFSET, timeout=timeout, warn=expected):
             return self.handle_reward_popup(page)
         logger.info('没有出现「获得奖励」弹窗')
         return False

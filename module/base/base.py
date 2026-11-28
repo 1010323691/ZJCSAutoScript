@@ -50,8 +50,13 @@ class ModuleBase:
             self.device.click(button)
         return appear
 
-    def wait_until_appear(self, button, offset=0, timeout=10, skip_first_screenshot=False):
-        """等按钮出现，超时返回 False"""
+    def wait_until_appear(self, button, offset=0, timeout=10, skip_first_screenshot=False, warn=True):
+        """
+        等按钮出现，超时返回 False
+
+        Args:
+            warn: 超时记一条 WARNING。按钮本来就可能不出现（例如领取后不一定有奖励弹窗）时传 False，由调用方自己说明
+        """
         timer = Timer(timeout).start()
         while 1:
             if skip_first_screenshot:
@@ -61,7 +66,7 @@ class ModuleBase:
             if self.appear(button, offset=offset):
                 return True
             if timer.reached():
-                logger.warning(f'等待 {button} 超时（{timeout} 秒）')
+                (logger.warning if warn else logger.info)(f'等待 {button} 超时（{timeout} 秒）')
                 return False
 
     def interval_reset(self, button):

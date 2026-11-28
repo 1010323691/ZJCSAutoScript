@@ -69,6 +69,14 @@ class ZjcsConfig:
         if os.path.exists(self.state_file):
             with open(self.state_file, 'r', encoding='utf-8') as f:
                 self.state = json.load(f)
+        # 任务跳过、要用户自己去游戏里处理的事，跑完一轮后统一发通知（见 zjcs.py 的 notify_reminders）
+        self.reminders = []
+
+    def remind(self, text):
+        """记一条要用户手动处理的事，跑完这一轮发通知提醒"""
+        logger.warning(f'需要你手动处理：{text}')
+        if text not in self.reminders:
+            self.reminders.append(text)
 
     def load_data(self):
         """读 yaml：默认值来自参数定义表，用户配置覆盖默认值"""

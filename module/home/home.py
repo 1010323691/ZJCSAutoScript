@@ -19,6 +19,9 @@ BUBBLE_SCALES = (0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1)
 CANDY_SCALES = (0.9, 0.95, 1.0, 1.05)
 # 糖果树是一大团粉色。整棵树在画面里时粉色像素 7.5～11 万；黄昏天空也偏粉，非树画面最多约 5.7 万
 TREE_PINK_PIXELS = 65000
+# 小推车奖杯气泡的相似度阈值。气泡上叠着红点「!」、旁边有角色路过时只有 0.54～0.66（11-04 0.62、11-09 0.63、
+# 11-12 0.61，原来的 0.6 贴着边），非气泡画面在 457 张历史截图里最高 0.32（11-12 离线统计）
+CART_SIMILARITY = 0.5
 
 
 class HomeScene(UI):
@@ -39,13 +42,18 @@ class HomeScene(UI):
             self.device.screenshot()
             yield step
 
-    def leave_unexpected_page(self):
-        """点了场景物件后进了别的页面（例如幻兽结缘卡池），立刻点左下返回，什么都不点"""
+    def leave_unexpected_page(self, expected=False):
+        """
+        点了场景物件后进了别的页面（例如幻兽结缘卡池），立刻点左下返回，什么都不点
+
+        Args:
+            expected: 本来就预料会进去（糖果树没糖果时点树进卡池），只记 info，不记 WARNING
+        """
         self.device.screenshot()
         if self.ui_page_appear(page_home):
             return False
         if self.appear(BACK_ARROW, offset=(20, 20)):
-            logger.warning('进入了意料之外的页面，立即返回')
+            (logger.info if expected else logger.warning)('进入了意料之外的页面，立即返回')
             self.ui_click(BACK_ARROW, check_button=page_home.check_button, offset=(10, 10), retry_wait=3,
                           timeout=15, skip_first_screenshot=True)
             return True
@@ -58,13 +66,13 @@ class Cart(HomeScene):
         logger.hr('Cart', level=2)
         self.ui_ensure(page_home)
         for _ in self.scene_steps():
-            # 白天/夜晚、动画大小不同时相似度在 0.75~1.00，其他画面不超过 0.35
-            sim = CART_BUBBLE.match_region(self.device.image, SCENE_REGION, similarity=0.6, scales=BUBBLE_SCALES)
-            if sim > 0.6:
+            sim = CART_BUBBLE.match_region(self.device.image, SCENE_REGION, similarity=CART_SIMILARITY,
+                                           scales=BUBBLE_SCALES)
+            if sim > CART_SIMILARITY:
                 logger.info(f'找到小推车气泡（相似度 {sim:.2f}）')
                 # 领到了会弹「获得奖励」、气泡消失；气泡还在就是这一下没点上，再点
                 self.click_until(CART_BUBBLE, lambda: self.reward_popup() or CART_BUBBLE.match_region(
-                    self.device.image, SCENE_REGION, similarity=0.6, scales=BUBBLE_SCALES) <= 0.6,
+                    self.device.image, SCENE_REGION, similarity=CART_SIMILARITY, scales=BUBBLE_SCALES) <= CART_SIMILARITY,
                     handle_popups=False, skip_first_screenshot=True)
                 self.wait_reward_popup(page_home)
                 self.leave_unexpected_page()
@@ -106,7 +114,7 @@ class CandyTree(HomeScene):
                          handle_popups=False, skip_first_screenshot=True)
         # 卡池页还在切换动画里，等左下返回键出来
         self.wait_until_appear(BACK_ARROW, offset=(20, 20), timeout=5)
-        if not self.leave_unexpected_page():
+        if not self.leave_unexpected_page(expected=True):
             raise GamePageUnknownError
         logger.info('进了幻兽结缘卡池（树上的糖果已收获或本来就没有），已退出')
         return True
@@ -127,7 +135,8 @@ class CandyTree(HomeScene):
                 self.click_until(button, lambda: self.find_candy()[0] <= 0.7,
                                  abort=lambda: not self.ui_page_appear(page_home),
                                  handle_popups=False, skip_first_screenshot=True)
-                self.wait_reward_popup(page_home, timeout=3)
+                # 收获糖果没有奖励弹窗（docs/02 3.3），万一有就关掉
+                self.wait_reward_popup(page_home, timeout=3, expected=False)
                 self.leave_unexpected_page()
                 return True
             tree = self.find_tree()

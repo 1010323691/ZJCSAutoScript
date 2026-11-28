@@ -2,9 +2,12 @@ import datetime
 import re
 import time
 
+import cv2
+
 from module.activity.assets import REWARD_BADGE
 from module.base.button import ClickArea
 from module.base.timer import Timer
+from module.base.utils import crop
 from module.exception import GamePageUnknownError
 from module.guild.assets import *
 from module.logger import logger
@@ -17,6 +20,16 @@ from module.ui.ui import UI
 GUILD_SCENE_REGION = (0, 100, 720, 1040)
 # 讨伐页「挑战」按钮右上角红点的范围
 RAID_DOT_REGION = (455, 930, 525, 1000)
+# 讨伐页层数条中间选中的大数字（329），切层后会变。只差一位数字时也只有 0.92（11-12 实测 328→329 0.919、
+# 329→330 0.848，同一层 1.0），所以低于 0.97 就算切过去了
+RAID_LAYER_AREA = (290, 858, 430, 925)
+RAID_LAYER_SAME = 0.97
+# 当前层已击败时最多往后切几层
+RAID_LAYER_SWITCH = 3
+# 一场讨伐最多等多久。以前 5 分钟，11-13 公会 21 人同时打，一场超过 5 分钟（用户说明：人多要打满人数 × 回合，正常）
+RAID_BATTLE_TIMEOUT = 1800
+# 点「挑战」后「加载中」最多等多久（11-13 人多时 5～11 秒）
+RAID_LOADING_TIMEOUT = 60
 
 
 class GuildUI(UI):
@@ -80,21 +93,32 @@ class GuildRaid(GuildUI):
         """「挑战」按钮右上角的红点：有剩余次数、且上一场后台战斗已经打完"""
         return REWARD_BADGE.match_region(self.device.image, RAID_DOT_REGION, similarity=0.7) > 0.7
 
-    def wait_battle_result(self, timeout=300):
+    def wait_battle_result(self, timeout=RAID_BATTLE_TIMEOUT):
         """
         最小化后战斗在后台继续，打完**不弹结算页**（10-30 实测）。按用户说明看讨伐页：
         - 左上角剩余次数 0/2：不用等最后一场打完，直接算完成
         - 还有次数：「挑战」按钮右上角重新出现红点，就是这一场打完了
+        - 按钮是黄色「切回」：还在后台打，接着等（11-13 20:34 有 21 人同时在打，一场超过 5 分钟，用户说明这是正常的）
+        - 按钮变成灰色「已击败」：首领被打掉了，这一场肯定也结束了
         """
         self.device.long_wait(True)
         timer = Timer(timeout).start()
         # 刚最小化回来那一下红点可能还没刷新，过几秒再开始判断
         settle = Timer(3).start()
+        # 通用卡死判定在这里关掉了，换成：一直认不出讨伐页超过 60 秒就算出问题
+        away = Timer(60).start()
         try:
             while 1:
+                # 多人同时打时一场会超过通用卡死判定的 5 分钟，这里由本循环的总超时管
+                self.device.stuck_record_clear()
                 self.device.screenshot()
                 if timer.reached():
                     logger.warning(f'{timeout} 秒内没有等到讨伐打完')
+                    return False
+                if self.appear(PAGE_GUILD_RAID, offset=(10, 10)):
+                    away.reset()
+                elif away.reached():
+                    logger.warning('等讨伐打完时 60 秒没认出讨伐页')
                     return False
                 # 以前的设计是等结算页，万一弹了照样关掉
                 if self.appear(BATTLE_RESULT_CLOSE, offset=(20, 20), interval=2):
@@ -107,30 +131,126 @@ class GuildRaid(GuildUI):
                     if self.raid_dot():
                         logger.info('「挑战」按钮重新出现红点，这次讨伐打完了')
                         return True
+                    if self.appear(RAID_DEFEATED, offset=(20, 20)):
+                        logger.info('这一层首领被打掉了（已击败），这次讨伐打完了')
+                        return True
                 time.sleep(2)
         finally:
             self.device.long_wait(False)
 
+    def goto_open_layer(self):
+        """
+        讨伐页显示的层被公会打掉了（灰色「已击败」）：11-04 23:02（326 层）、11-06 23:00（327 层）都停在这种层上，
+        一直点「挑战」连败 3 次停机。用户 11-12：切到下一层接着打。右箭头一层层往后切，直到出现「挑战」；
+        切到还没打到的层（灰色「未解锁」，11-12 实测 330 层）就说明没有能打的层。
+
+        Returns:
+            bool: 现在显示的层能挑战。None 表示认不出按钮状态
+        """
+        for _ in range(RAID_LAYER_SWITCH + 1):
+            if self.appear(RAID_CHALLENGE, offset=(20, 20)):
+                return True
+            if self.appear(RAID_LOCKED, offset=(20, 20)):
+                logger.info('后面的层还没解锁，今天没有能打的层')
+                return False
+            if not self.appear(RAID_DEFEATED, offset=(20, 20)):
+                logger.warning('认不出「挑战」按钮的状态（不是挑战、切回、已击败、未解锁）')
+                return None
+            logger.info('这一层已经被打掉了（已击败），切到下一层')
+            before = crop(self.device.image, RAID_LAYER_AREA)
+            self.click_until(RAID_NEXT, lambda: cv2.matchTemplate(
+                crop(self.device.image, RAID_LAYER_AREA), before, cv2.TM_CCOEFF_NORMED).max() < RAID_LAYER_SAME,
+                handle_popups=False)
+            # 切层有一点动画，等按钮稳定
+            time.sleep(0.5)
+            self.device.screenshot()
+        logger.warning(f'往后切了 {RAID_LAYER_SWITCH} 层还没找到能挑战的层')
+        return None
+
+    def start_battle(self):
+        """
+        「挑战」→（有时有）战前准备页「开始战斗」→ 战斗中（左下是最小化）。
+        - 11-07 21:08、11-08 23:18 点「挑战」后没有战前准备页，直接开打，以前只认「开始战斗」，点 3 次没等到就记失败
+          （其实已经在打了）。现在看到最小化按钮也算进了战斗，跳过「开始战斗」。
+        - 11-13 人多（21 人同时打）时点「挑战」后是黑底「加载中……」，5～11 秒才进战斗，脚本 5 秒没变化就又点了「挑战」
+          （点在加载画面上，没出事）。现在认出「加载中」就算点上了，不再补点，等它进战斗。
+        """
+        def entered():
+            return self.appear(RAID_START, offset=(20, 20)) or self.appear(BATTLE_MINIMIZE, offset=(20, 20))
+
+        if not self.click_until(RAID_CHALLENGE, lambda: entered() or self.appear(RAID_LOADING, offset=(10, 25)),
+                                retry_wait=5, handle_popups=False, raise_error=False):
+            logger.warning('点「挑战」后既没有加载、战前准备页，也没有进战斗')
+            return False
+        if not entered():
+            logger.info('战斗加载中，等它进战斗')
+            timer = Timer(RAID_LOADING_TIMEOUT).start()
+            while 1:
+                self.device.screenshot()
+                if entered():
+                    break
+                if timer.reached():
+                    logger.warning(f'加载 {RAID_LOADING_TIMEOUT} 秒还没进战斗')
+                    return False
+                time.sleep(0.5)
+        if self.appear(RAID_START, offset=(20, 20)):
+            return self.ui_click(RAID_START, check_button=BATTLE_MINIMIZE, timeout=20, skip_first_screenshot=True)
+        logger.info('点「挑战」直接进了战斗（没有战前准备页）')
+        return True
+
+    def raid_record(self):
+        """今天（服务器日）已经发起了几场讨伐，记在 zjcs.state.json 的 GuildRaid.RaidStarted，重启、重试后接着算"""
+        record = self.config.state.setdefault('GuildRaid', {})
+        day = self.config.next_server_update().isoformat(timespec='seconds')
+        if record.get('RaidDay') != day:
+            record['RaidDay'] = day
+            record['RaidStarted'] = 0
+        return record
+
     def run(self):
-        """挑战 → 开始战斗 → 立刻点左下最小化返回 → 等这一场打完（见 wait_battle_result），打到次数用完"""
+        """
+        挑战 → 开始战斗 → 立刻点左下最小化返回 → 等这一场打完（见 wait_battle_result）→ 下一场。
+        今天的最后一场（发起满配置的场数，或游戏显示只剩这 1 次）发起后**不等它打完**，后台会自己打完
+        （用户 11-13：第 2 场不需要等）。11-13 一场 21 人一起打要 10 分钟，以前要干等。
+        """
         logger.hr('Guild raid', level=2)
+        record = self.raid_record()
+        limit = int(self.config.GuildRaid_Challenges)
+        if record['RaidStarted'] >= limit:
+            logger.info(f'今天已经发起 {record["RaidStarted"]} 场讨伐，不再打')
+            return True
         self.ui_goto_guild_activity()
         self.ui_goto(page_guild_raid, skip_first_screenshot=False)
-        for count in range(1, self.config.GuildRaid_Challenges + 1):
+        while record['RaidStarted'] < limit:
             self.device.screenshot()
+            if self.appear(RAID_SWITCH_BACK, offset=(20, 20)):
+                # 上一场还在后台打（重试、重启后接手时会这样），按钮是「切回」，等它打完才能打下一场
+                logger.info('上一场讨伐还在后台打（按钮是「切回」），等它打完')
+                if not self.wait_battle_result():
+                    return False
+                self.device.screenshot()
             remain = self.raid_remain()
             logger.attr('RaidRemain', remain)
             if remain <= 0:
                 logger.info('今日讨伐次数已用完')
                 break
-            logger.info(f'公会讨伐第 {count} 次')
-            if not self.ui_click(RAID_CHALLENGE, check_button=RAID_START, timeout=15):
+            layer = self.goto_open_layer()
+            if layer is None:
                 return False
-            if not self.ui_click(RAID_START, check_button=BATTLE_MINIMIZE, timeout=20):
+            if not layer:
+                break
+            logger.info(f'公会讨伐第 {record["RaidStarted"] + 1} 场（游戏显示还剩 {remain} 次）')
+            if not self.start_battle():
                 return False
+            record['RaidStarted'] += 1
+            self.config.save_state()
             self.ui_click(BATTLE_MINIMIZE, check_button=PAGE_GUILD_RAID, offset=(10, 10), timeout=20)
+            if record['RaidStarted'] >= limit or remain <= 1:
+                logger.info('今天最后一场已经发起，不等它打完（会在后台自己打完）')
+                break
             if not self.wait_battle_result():
                 return False
+        return True
 
 
 # 第几次捐赠（已捐次数 0/1/2）→ 按钮上应有的模板和确认框里的晨星数。第 4 次要 100 晨星，不做
