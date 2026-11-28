@@ -1,3 +1,4 @@
+import subprocess
 import time
 
 from module.base.timer import Timer
@@ -12,15 +13,31 @@ APP_ACTIVITY = 'com.leiting.unity.AppActivity'
 
 
 class LoginHandler(UI):
+    def adb_shell_patient(self, cmd, retry=3, timeout=30):
+        """
+        关游戏、开游戏用的 adb 命令：超时就重连、等一会儿再试，都不行按「游戏没能启动」处理（重启不了会停下找人工）。
+        11-28 23:58 游戏卡死（系统报应用无响应），am force-stop 10 秒没返回，超时异常没人接，调度进程直接崩掉
+        """
+        for n in range(1, retry + 1):
+            try:
+                return self.device.adb_shell(cmd, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                logger.warning(f'模拟器没有响应（第 {n}/{retry} 次）')
+                if n < retry:
+                    self.device.reconnect()
+                    time.sleep(5)
+        logger.critical(f'模拟器一直没有响应: {cmd}')
+        raise GameNotRunningError
+
     def app_stop(self):
         logger.info('App stop')
-        self.device.adb_shell(f'am force-stop {self.device.package}')
+        self.adb_shell_patient(f'am force-stop {self.device.package}')
         time.sleep(2)
 
     def app_start(self):
         logger.info('App start')
         # 直接启动游戏主 Activity；包的启动入口是隐私协议页，绕开它避免弹协议
-        self.device.adb_shell(f'am start -n {self.device.package}/{APP_ACTIVITY}')
+        self.adb_shell_patient(f'am start -n {self.device.package}/{APP_ACTIVITY}')
 
     def handle_app_login(self, timeout=180):
         """

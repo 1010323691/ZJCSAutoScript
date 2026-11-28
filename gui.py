@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 from module.config.config import ARGUMENT_FILE, TASK_ORDER, ZjcsConfig
-from module.device.connection import IS_MAC, NO_WINDOW, adb_devices, adb_path, focus_package
+from module.device.connection import FOCUS_COMMAND, IS_MAC, NO_WINDOW, adb_devices, adb_path, focus_package
 from module.logger import LOG_DIR, ROOT, log_file
 from module.notify import send_toast
 from module.runtime import (clear_commands, now_iso, pending_commands, read_history, read_json, read_runtime,
@@ -303,7 +303,7 @@ def check_device():
         return {'ok': False, 'steps': steps}
     size = (int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big'))
     step('能截图', size == (720, 1280), f'分辨率 {size[0]}x{size[1]}' + ('' if size == (720, 1280) else '，脚本只支持 720x1280 竖屏'))
-    focus = adb_run(config, ['-s', serial, 'shell', 'dumpsys window | grep mCurrentFocus']).stdout
+    focus = adb_run(config, ['-s', serial, 'shell', FOCUS_COMMAND]).stdout
     running = focus_package(focus.decode('utf-8', errors='ignore')) == config.Device_PackageName
     step('游戏在前台', running, '游戏开着' if running else '游戏没在前台（开始跑时脚本会自己启动它）')
     return {'ok': all(s['ok'] for s in steps[:3]), 'steps': steps, 'image': base64.b64encode(png).decode()}
