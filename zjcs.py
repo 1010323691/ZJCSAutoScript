@@ -80,7 +80,7 @@ class ZjcsAutoScript:
             # 先试着不重启回到家园（多半是没关掉的弹窗，点外面就关）；回不去再重启游戏。
             # 本任务都记一次失败，连续失败到上限会停下来请求人工
             if isinstance(e, GameNotRunningError) or not self.recover():
-                self.restart()
+                self.restart_or_takeover()
             return 'failed'
         except (ScriptError, RequestHumanTakeover):
             self.save_error_log()
@@ -107,6 +107,17 @@ class ZjcsAutoScript:
     def restart(self):
         from module.handler.login import LoginHandler
         LoginHandler(self.config, device=self.device).app_restart()
+
+    def restart_or_takeover(self):
+        """
+        出错后重启游戏。重启也拉不起游戏就停下找人工：11-10 09:00 任务开头发现游戏不在前台，重启 → 出错处理里
+        再重启，两次都「游戏没能启动」，第二次的异常没人接，调度进程按「没有处理的异常」崩掉，原因只写了个类名
+        """
+        try:
+            self.restart()
+        except GameNotRunningError:
+            logger.critical('重启了游戏还是没能启动，请检查模拟器和游戏')
+            raise RequestHumanTakeover
 
     def save_error_log(self):
         """把最近的截图存到 log/error/<时间>/，方便排查"""

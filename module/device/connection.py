@@ -42,8 +42,16 @@ def adb_devices(adb, serial=None):
     return devices
 
 
+# 查前台应用。不带参数的 dumpsys window 开头有一段「LAST ANR」，是上次应用无响应那一刻的旧快照，里面也有一行
+# mCurrentFocus，排在当前那行前面（11-28 23:58 游戏卡死出过一次 ANR，旧快照的焦点是桌面，之后每次都读到桌面，
+# 判成「游戏不在前台」→ 重启 →「游戏没能启动」，直到模拟器重启）。所以先单独查 displays、windows 两段，它们不带
+# 旧快照；mCurrentFocus 在哪一段随安卓版本变（Android 13 在 displays，旧版在 windows）。两段都没有时才用整份输出
+FOCUS_COMMAND = ('dumpsys window displays | grep mCurrentFocus; dumpsys window windows | grep mCurrentFocus; '
+                 'dumpsys window | grep mCurrentFocus')
+
+
 def focus_package(out):
-    """从 dumpsys window | grep mCurrentFocus 的输出里取前台应用包名"""
+    """从 FOCUS_COMMAND 的输出里取前台应用包名：第一行带包名的 mCurrentFocus"""
     # mCurrentFocus=Window{6a362ba u0 com.leiting.zjcs/com.leiting.unity.AppActivity}
     for token in out.split():
         if '/' in token:
@@ -101,7 +109,11 @@ class Connection:
 
     def app_current(self):
         """前台应用包名"""
-        return focus_package(self.adb_shell('dumpsys window | grep mCurrentFocus'))
+        return focus_package(self.adb_shell(FOCUS_COMMAND))
 
     def app_is_running(self):
-        return self.app_current() == self.package
+        """游戏是不是在前台；模拟器没响应（查询超时）也算不在，交给重启流程处理"""
+        try:
+            return self.app_current() == self.package
+        except subprocess.TimeoutExpired:
+            return False
