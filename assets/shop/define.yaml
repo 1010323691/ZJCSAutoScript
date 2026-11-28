@@ -10,6 +10,9 @@ MERCHANT_BOARD_DAY:     # 同一块招牌（白天，场景有昼夜循环）。
 TEAM_INVITE:            # 家园底部弹出的「挑战赛组队邀请」（拒绝 / 查看），会挡住推车招牌。只等它消失，不点
   screen: home_team_invite
   area: [95, 912, 235, 938]
+TEAM_INVITE_2:          # 另一种组队邀请横幅「组队邀请: 圣兽试炼」（拒绝 / 同意），只取「组队邀请:」几个字。11-10 21:41 挡住招牌，没认出来，杂货失败一次
+  screen: home_team_invite_beast
+  area: [93, 903, 182, 926]
 
 PAGE_SHOP:              # 标题「商店」
   screen: shop_general

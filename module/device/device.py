@@ -1,11 +1,14 @@
+import datetime
+import os
 import time
 from collections import deque
 
 from module.base.timer import Timer
+from module.base.utils import save_image
 from module.device.control import Control
 from module.device.screenshot import Screenshot
 from module.exception import GameNotRunningError, GameStuckError, GameTooManyClickError, ScriptError
-from module.logger import logger
+from module.logger import LOG_DIR, logger
 from module.ui.assets import GIFT_POPUP_CLOSE, GIFT_POPUP_FOOTER, GIFT_POPUP_TIMER
 
 
@@ -105,3 +108,17 @@ class Device(Screenshot, Control):
         super().back()
         self.click_record.append('BACK')
         self.stuck_record_clear()
+
+    def save_screenshots(self):
+        """
+        把最近的截图存到 log/error/<时间>/，方便排查。任务出错时框架会调；任务自己跳过某一步、又想留下画面时也可以调
+
+        Returns:
+            str: 文件夹名
+        """
+        folder = os.path.join(LOG_DIR, 'error', datetime.datetime.now().strftime('%Y%m%d_%H%M%S'))
+        for ts, image in self.screenshot_deque:
+            name = datetime.datetime.fromtimestamp(ts).strftime('%H%M%S_%f')[:-3]
+            save_image(image, os.path.join(folder, f'{name}.png'))
+        logger.info(f'截图已保存: {folder}')
+        return os.path.basename(folder)

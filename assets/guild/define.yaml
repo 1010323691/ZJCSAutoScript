@@ -33,6 +33,20 @@ RAID_REMAIN_1:
 RAID_REMAIN_0:
   screen: guild_raid_zero2
   area: [424, 40, 444, 64]
+RAID_DEFEATED:          # 这一层首领已被公会打掉：灰色「已击败」（11-06 23:00 停在 327 层，一直点「挑战」连败停机）
+  screen: raid_layer_02_prev_defeated
+  area: [316, 966, 405, 998]
+RAID_LOCKED:            # 还没打到的层：灰色「未解锁」
+  screen: raid_layer_04_future
+  area: [316, 968, 403, 1000]
+RAID_SWITCH_BACK:       # 讨伐战斗最小化后还在后台打：「挑战」变成黄色「切回」（11-13 20:34，21 人同时在打，剩余次数还是 2/2）
+  screen: raid_1113_wait_01
+  area: [328, 966, 392, 1000]
+RAID_LOADING:           # 点「挑战」后的黑底「加载中……」，人多时要 5～11 秒才进战斗（11-13 实测）。三个字上下跳，只取「加」
+  screen: raid_1113_loading
+  area: [531, 1158, 558, 1184]
+RAID_NEXT:              # 层数左右切换的右箭头「>」（11-12 实测：已击败的 328 层点它到 329 层）
+  click: [660, 440, 710, 505]
 RAID_START:             # 战前准备页「开始战斗」
   screen: guild_raid_prep
   area: [300, 925, 430, 968]

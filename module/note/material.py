@@ -80,7 +80,8 @@ class MaterialRealm(UI):
                          retry_wait=5, max_clicks=2, handle_popups=False, skip_first_screenshot=True,
                          abort=lambda: not cost_button.match_at(self.device.image, cost_button.area, offset=5,
                                                                 similarity=0.95))
-        self.wait_reward_popup(page_material, timeout=5)
+        # 买成后没有「获得奖励」弹窗、弹窗直接关掉（docs/02 3.9，11-01 日志），万一有就关掉
+        self.wait_reward_popup(page_material, timeout=5, expected=False)
         if not self.wait_until_appear(PAGE_MATERIAL, offset=(10, 10), timeout=10):
             raise GamePageUnknownError
         return True

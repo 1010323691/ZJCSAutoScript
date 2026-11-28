@@ -21,16 +21,23 @@ TAB_BAR = (150, 1190, 705, 1252)
 
 
 class ShopUI(HomeScene):
+    def team_invite(self):
+        """
+        家园底部的组队邀请横幅，有两种：「挑战赛组队邀请」（拒绝 / 查看）和「组队邀请: 圣兽试炼」（拒绝 / 同意，
+        11-10 21:41 挡住招牌，只认第一种时没等它，杂货失败了一次）
+        """
+        return self.appear(TEAM_INVITE, offset=(20, 20)) or self.appear(TEAM_INVITE_2, offset=(20, 40))
+
     def wait_invite_gone(self, timeout=30):
-        """「挑战赛组队邀请」会挡住推车招牌（10-30 实测）。是别的玩家发来的，不点拒绝也不点查看，等它自己消失"""
-        if not self.appear(TEAM_INVITE, offset=(20, 20)):
+        """组队邀请会挡住推车招牌（10-30 实测）。是别的玩家发来的，什么都不点，等它自己消失"""
+        if not self.team_invite():
             return
         logger.info('有组队邀请挡着，等它消失')
         timer = Timer(timeout).start()
         while not timer.reached():
             time.sleep(2)
             self.device.screenshot()
-            if not self.appear(TEAM_INVITE, offset=(20, 20)):
+            if not self.team_invite():
                 return
         logger.warning(f'组队邀请 {timeout} 秒还没消失')
 

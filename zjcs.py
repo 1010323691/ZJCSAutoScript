@@ -11,17 +11,15 @@
 import argparse
 import datetime
 import logging
-import os
 import re
 import sys
 import time
 from functools import cached_property
 
-from module.base.utils import save_image
 from module.config.config import TASK_ORDER, ZjcsConfig
 from module.exception import (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError,
                               RequestHumanTakeover, ScriptError, TaskEnd, TaskNotImplemented)
-from module.logger import LOG_DIR, logger
+from module.logger import logger
 from module.notify import notify
 from module.runtime import Runtime, append_history, now_iso, take_commands
 
@@ -123,12 +121,7 @@ class ZjcsAutoScript:
         """把最近的截图存到 log/error/<时间>/，方便排查"""
         if 'device' not in self.__dict__:
             return
-        folder = os.path.join(LOG_DIR, 'error', datetime.datetime.now().strftime('%Y%m%d_%H%M%S'))
-        for ts, image in self.device.screenshot_deque:
-            name = datetime.datetime.fromtimestamp(ts).strftime('%H%M%S_%f')[:-3]
-            save_image(image, os.path.join(folder, f'{name}.png'))
-        self.error_folder = os.path.basename(folder)
-        logger.info(f'错误截图已保存: {folder}')
+        self.error_folder = self.device.save_screenshots()
 
     # ---------------- 任务 ----------------
     def ui_test(self):
@@ -254,6 +247,7 @@ class ZjcsAutoScript:
             logger.critical(f'没有任务 {task}，可选: {", ".join(TASK_ORDER + ["Restart"])}')
             return 1
         result = self.run_task(task)
+        self.notify_reminders()
         return 0 if result == 'success' else 1
 
     def notify_finish(self, results):
@@ -263,6 +257,13 @@ class ZjcsAutoScript:
         failed = [self.task_name(t) for t, r in results if r == 'failed']
         body = '，'.join(counts) + (f'。失败的：{"、".join(failed)}' if failed else '')
         notify(self.config, 'Finish', 'ZJCSAutoScript 跑完了', body)
+
+    def notify_reminders(self):
+        """任务跳过、要用户自己去游戏里处理的事（例如竞技场周一重置），跑完一轮统一提醒，走「需要人工处理」的通知"""
+        if not self.config.reminders:
+            return
+        notify(self.config, 'Human', 'ZJCSAutoScript 有事要你手动处理', '；'.join(self.config.reminders))
+        self.config.reminders.clear()
 
     def wait_until(self, next_run):
         """
@@ -304,6 +305,7 @@ class ZjcsAutoScript:
                 if results:
                     self.notify_finish(results)
                     results = []
+                self.notify_reminders()
                 if next_run is None:
                     logger.info('没有开着的任务，退出')
                     return 'empty'
