@@ -86,6 +86,10 @@ Mac（Apple Silicon）上源码运行和分发包都能用，分发包也会启�
 - `dev_tools/button_extract.py` 从 `dev_tools/screens/` 的原图裁出模板 png，生成 `module/<模块>/assets.py`。**`assets.py` 是生成文件，不要手改**，改 `define.yaml` 后重新生成。`dev_tools/screens/` 只在本地，不进仓库。
 - 所有坐标基于 720×1280 竖屏；截图分辨率不对时 `module/device/screenshot.py` 直接抛 `ScriptError`。
 
+## 活动小游戏
+
+限时活动的小游戏（拼图、剧情闯关、实时跳跃闯关）不做成日常任务，脚本在 `dev_tools/minigames/`，由 AI 现场驱动：不接入 `zjcs.py`、调度和配置界面，也不随分发包发给用户。用户要清活动小游戏时先读 `dev_tools/minigames/README.md`（用法、验证情况、做新小游戏的方法）。
+
 ## 分发与自动更新
 
 - `dev_tools/package.py` 把建 `.venv` 的基础 Python（解释器、标准库）和 `.venv` 的 site-packages（去掉 pip、pywebio 等开发用的库）复制进 `toolkit\`，写 `toolkit\python311._pth` 隔离掉用户电脑上的 Python。它还把 `git rev-parse HEAD` 写进 `version.json`，所以**要先提交、推到 main 再打包**（不然用户第一次打开就会被「更新」回 main 的旧代码）。
