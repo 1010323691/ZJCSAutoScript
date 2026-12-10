@@ -40,7 +40,9 @@ def run(device, budget):
         elif pos := find_text(items, '进入', exact=True):
             log('进入关卡', [t for t, _, _ in items][:3])
             device.tap(*pos, wait=5)
-        elif find_text(items, '获得奖励') or find_text(items, '转盘抽奖券'):
+        # 奖励弹窗的标题偶尔认不出，这时靠奖励名，但只认盖在关卡地图上的：抽奖页上也有「转盘抽奖券」，不能在那里点
+        elif find_text(items, '获得奖励') or (find_text(items, '转盘抽奖券')
+                                            and find_text(items, '普通') and find_text(items, '困难')):
             log('领奖', [t for t, _, y in items if 560 < y < 700])
             device.tap(360, 975, wait=3)
         elif find_text(items, '普通') and find_text(items, '困难'):

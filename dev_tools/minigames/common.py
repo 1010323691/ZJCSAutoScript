@@ -34,6 +34,10 @@ def log(*args):
 
 class Device:
     def __init__(self, config_name='zjcs'):
+        # 没有配置文件时 ZjcsConfig 会按默认值生成一份，默认序列号指向别的模拟器实例（跑着 ALAS）
+        config_file = ROOT / 'config' / f'{config_name}.yaml'
+        if not config_file.is_file():
+            sys.exit(f'找不到 {config_file}，不用默认设备；请在配置过的项目目录里运行')
         config = ZjcsConfig(config_name)
         self.adb = adb_path(config.Device_AdbExecutable)
         self.serial = os.environ.get('ZJCS_SERIAL') or str(config.Device_Serial)
