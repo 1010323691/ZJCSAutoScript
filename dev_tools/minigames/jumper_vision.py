@@ -10,7 +10,7 @@
 import cv2
 import numpy as np
 
-from common import ASSETS
+from dev_tools.minigames.common import ASSETS
 
 
 def platforms(frame):

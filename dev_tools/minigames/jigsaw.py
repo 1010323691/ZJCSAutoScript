@@ -5,8 +5,8 @@
 归一化匹配不受影响），每次把一块拖到它该去的位置。
 
 用法：
-    .venv/bin/python .claude/skills/event-minigames/scripts/jigsaw.py one        已经在拼图页：拼当前难度
-    .venv/bin/python .claude/skills/event-minigames/scripts/jigsaw.py all [N]    在照片列表页：按红点依次拼，最多 N 张
+    .venv/bin/python -m dev_tools.minigames.jigsaw one        已经在拼图页：拼当前难度
+    .venv/bin/python -m dev_tools.minigames.jigsaw all [N]    在照片列表页：按红点依次拼，最多 N 张
 
 不碰右上角的「跳过」按钮（消耗道具）。
 """
@@ -16,7 +16,7 @@ import time
 import cv2
 import numpy as np
 
-from common import Device, find_image, find_text, log, ocr
+from dev_tools.minigames.common import Device, find_image, find_text, log, ocr
 
 # 拼图区域、按钮位置（720x1280，2026-12-10 实测）
 X0, X1, Y0, Y1 = 94, 627, 157, 911

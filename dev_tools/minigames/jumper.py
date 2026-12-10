@@ -6,7 +6,7 @@
 按键约 0.1 秒后才生效，所以用「已经发出、画面上还没体现的指令」预测当前位置，避免过冲后来回修正。
 
 用法：
-    .venv/bin/python .claude/skills/event-minigames/scripts/jumper.py --start X,Y [--runs N]
+    .venv/bin/python -m dev_tools.minigames.jumper --start X,Y [--runs N]
 
 --start 是开局要点的位置：关卡图上的关卡图标；结算页的「下一关」/「重新挑战」是默认值 505,1130。
 --runs 最多打几局：成功自动点下一关，失败自动重新挑战，下一关未解锁或认不出结算页就停。
@@ -20,9 +20,9 @@ import time
 import cv2
 import numpy as np
 
-import jumper_vision as vision
-from common import OUT, Device, log, ocr
-from realtime import Stream, Touch
+from dev_tools.minigames import jumper_vision as vision
+from dev_tools.minigames.common import OUT, Device, log, ocr
+from dev_tools.minigames.realtime import Stream, Touch
 
 # 720x1280 的按钮位置
 LEFT, RIGHT = (165, 1108), (553, 1108)

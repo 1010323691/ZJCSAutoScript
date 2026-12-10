@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import OUT, ROOT
+from dev_tools.minigames.common import OUT, ROOT
 
 W, H = 360, 640
 REMOTE_MAATOUCH = '/data/local/tmp/zjcs_maatouch'

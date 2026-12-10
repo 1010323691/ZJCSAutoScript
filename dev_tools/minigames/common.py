@@ -2,10 +2,10 @@
 活动小游戏脚本的公共部分：设备、截图、点击、OCR。设备和 adb 路径读项目配置 config/zjcs.yaml。
 
 单独运行（AI 探索新界面时用）：
-    .venv/bin/python .claude/skills/event-minigames/scripts/common.py shot [名字]   截图到 log/minigames/<名字>.png
-    ... common.py tap X Y                      点一下，等 2 秒后截图到 log/minigames/s.png
-    ... common.py swipe X1 Y1 X2 Y2 [毫秒]     滑动后截图
-    ... common.py ocr                          打印当前画面的文字和中心坐标
+    .venv/bin/python -m dev_tools.minigames.common shot [名字]            截图到 log/minigames/<名字>.png
+    .venv/bin/python -m dev_tools.minigames.common tap X Y                点一下，等 2 秒后截图到 log/minigames/s.png
+    .venv/bin/python -m dev_tools.minigames.common swipe X1 Y1 X2 Y2 [毫秒]  滑动后截图
+    .venv/bin/python -m dev_tools.minigames.common ocr                    打印当前画面的文字和中心坐标
 """
 import os
 import subprocess
@@ -16,15 +16,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-SKILL = Path(__file__).resolve().parents[1]
-ROOT = SKILL.parents[2]
-ASSETS = SKILL / 'assets'
-OUT = ROOT / 'log' / 'minigames'
-sys.path.insert(0, str(ROOT))
+from module.config.config import ZjcsConfig
+from module.device.connection import adb_devices, adb_path
+from module.logger import ROOT as PROJECT_ROOT
+from module.runtime import read_runtime
 
-from module.config.config import ZjcsConfig  # noqa: E402
-from module.device.connection import adb_devices, adb_path  # noqa: E402
-from module.runtime import read_runtime  # noqa: E402
+ROOT = Path(PROJECT_ROOT)
+ASSETS = Path(__file__).resolve().parent / 'assets'
+OUT = ROOT / 'log' / 'minigames'
 
 _ocr = None
 

@@ -2,7 +2,7 @@
 剧情闯关类小游戏（联动活动「关于我转生变成冒险者这档事」）：关卡地图 → 进入 → 对话 → 自动战斗 → 对话 → 领奖。
 
 用法（停在关卡地图或关卡里任意一步都可以开始）：
-    .venv/bin/python .claude/skills/event-minigames/scripts/story.py [最长秒数，默认 540]
+    .venv/bin/python -m dev_tools.minigames.story [最长秒数，默认 540]
 
 一个难度打完（地图上没有红点）就停下；切到另一个难度后再运行一次。
 遇到失败、认不出的画面也停下，截图在 log/minigames/s.png。
@@ -11,7 +11,7 @@
 import sys
 import time
 
-from common import Device, find_image, find_text, log, ocr
+from dev_tools.minigames.common import Device, find_image, find_text, log, ocr
 
 
 def is_dialog(image):
