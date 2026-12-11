@@ -9,6 +9,7 @@
     .venv/bin/python -m dev_tools.minigames.jumper --start X,Y [--runs N]
 
 --start 是开局要点的位置：关卡图上的关卡图标；结算页的「下一关」/「重新挑战」是默认值 505,1130。
+--start none 表示已经在游戏画面里（比如手动进了关），不再点开局。
 --runs 最多打几局：成功自动点下一关，失败自动重新挑战，下一关未解锁或认不出结算页就停。
 每局结束后 log/minigames/jumper_last.png 是最后几十帧的拼图（红框砖块、红圈怪物、黄点角色、紫圈目标），
 用来分析为什么输。
@@ -238,7 +239,8 @@ def play(device, start, max_seconds=200):
     ring = collections.deque(maxlen=80)
     try:
         time.sleep(0.3)
-        touch.tap(*start)
+        if start:
+            touch.tap(*start)
         begin = time.time()
         count, started, outside_since = 0, False, None
         while time.time() - begin < max_seconds:
@@ -277,13 +279,16 @@ def main():
     parser.add_argument('--runs', type=int, default=1)
     args = parser.parse_args()
     device = Device()
-    start = tuple(int(v) for v in args.start.split(','))
+    start = None if args.start == 'none' else tuple(int(v) for v in args.start.split(','))
     for run in range(1, args.runs + 1):
         texts = play(device, start)
         joined = ''.join(texts)
         log(f'第 {run} 局:', texts[:8])
         if '挑战成功' in joined and '未解锁' in joined:
             log('过关，下一关还没解锁')
+            break
+        if '挑战成功' in joined and '下一关' not in joined:
+            log('过关，这是最后一关')
             break
         if '挑战成功' not in joined and '挑战失败' not in joined:
             log('认不出结算页，看截图 log/minigames/s.png')
