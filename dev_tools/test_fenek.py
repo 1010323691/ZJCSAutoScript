@@ -31,6 +31,22 @@ class FenekTests(unittest.TestCase):
         self.assertEqual(cmd[-2:], ['--task', 'FenekPuzzle'])
         self.assertNotIn('--loop', cmd)
 
+    @patch('gui.send_command')
+    @patch('gui.read_runtime')
+    def test_queue_rejects_single_task(self, runtime, send):
+        single = Mock(args=['python', 'zjcs.py', '--task', 'FenekPuzzle'])
+        single.poll.return_value = None
+        with patch('gui.SCHEDULER', single):
+            runtime.return_value = {}
+            self.assertTrue(gui.queue_task('GeneralShop')[0])
+        with patch('gui.SCHEDULER', None):
+            runtime.return_value = {'alive': True, 'mode': 'task'}
+            self.assertTrue(gui.queue_task('GeneralShop')[0])
+            send.assert_not_called()
+            runtime.return_value = {'alive': True, 'mode': 'loop'}
+            self.assertEqual(gui.queue_task('GeneralShop'), ('', False))
+            send.assert_called_once_with(gui.CONFIG_NAME, {'action': 'run_now', 'task': 'GeneralShop'})
+
     @patch('module.fenek.fenek.time.sleep')
     def test_settlement(self, sleep):
         task = self.task

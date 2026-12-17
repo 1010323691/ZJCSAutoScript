@@ -226,6 +226,19 @@ def _start_scheduler(fenek_only):
     return ''
 
 
+def queue_task(task):
+    # 与启动共用锁，覆盖单次子进程还没写 runtime 的窗口。
+    with START_LOCK:
+        runtime = read_runtime(CONFIG_NAME)
+        single_running = runtime.get('alive') and runtime.get('mode') == 'task'
+        single_starting = (SCHEDULER is not None and SCHEDULER.poll() is None
+                           and SCHEDULER.args[-2:] == ['--task', 'FenekPuzzle'])
+        if single_running or single_starting:
+            return '单次任务正在运行，结束后再立即执行其他任务', False
+        send_command(CONFIG_NAME, {'action': 'run_now', 'task': task})
+        return '', not runtime.get('alive') and not _start_scheduler(fenek_only=False)
+
+
 def kill_tree(pid):
     """结束进程；它是进程组组长（start_scheduler 开的）时连同组里的 adb 子进程一起结束"""
     try:
@@ -477,10 +490,9 @@ class Handler(BaseHTTPRequestHandler):
             task = body.get('task')
             if task not in task_names(current_config()):
                 return self.send_json(400, {'error': '没有这个任务'})
-            send_command(CONFIG_NAME, {'action': 'run_now', 'task': task})
-            started = False
-            if not read_runtime(CONFIG_NAME).get('alive'):
-                started = not start_scheduler()
+            error, started = queue_task(task)
+            if error:
+                return self.send_json(409, {'error': error})
             return self.send_json(200, {'ok': True, 'started': started})
         if self.path == '/api/device/check':
             return self.send_json(200, check_device())

@@ -1352,8 +1352,10 @@
 
   const ranToday = (t) => t.last_run && t.result === 'success' && dayStart(new Date(t.last_run)) === dayStart(new Date());
 
+  const singleTaskRunning = () => !!(R.status?.runtime.alive && R.status.runtime.mode === 'task');
+
   async function runNow(t) {
-    if (t.run_now) return;
+    if (singleTaskRunning() || t.run_now) return;
     // 今天已经成功跑过的再跑一次，可能会再花晨星，要多点一下确认
     const c = R.confirm.get(t.task);
     if (ranToday(t) && !(c && Date.now() - c < 4000)) {
@@ -1380,7 +1382,7 @@
     if (R.offline) return 'off';
     const k = runState().kind;
     // 命令行 --task 单独跑的任务不接收停止指令，只给强制停止
-    const single = !!(R.status && R.status.runtime.alive && R.status.runtime.mode === 'task');
+    const single = singleTaskRunning();
     if (k === 'stopped' || k === 'unknown') return 'start';
     if (k === 'stopping' || single) return 'force';
     return 'stop';
@@ -1659,8 +1661,9 @@
     return h('button', {
       type: 'button',
       class: 'btn btn-sm' + (confirming ? ' confirm' : ''),
+      disabled: singleTaskRunning,
       onclick: () => runNow(t),
-      title: confirming ? '今天已经成功跑过，再跑可能会再花晨星' : kind === 'off' ? '开关没开也可以先跑一次试试' : '插到队首，当前任务做完马上跑',
+      title: () => singleTaskRunning() ? '单次任务结束后可立即执行' : confirming ? '今天已经成功跑过，再跑可能会再花晨星' : kind === 'off' ? '开关没开也可以先跑一次试试' : '插到队首，当前任务做完马上跑',
     }, icon('play', 11), confirming ? '再点一次确认' : kind === 'off' ? '试跑一次' : '立即执行');
   }
 
