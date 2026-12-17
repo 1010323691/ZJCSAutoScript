@@ -185,7 +185,16 @@ def status():
     }
 
 
-def start_scheduler():
+START_LOCK = threading.Lock()
+
+
+def start_scheduler(fenek_only=False):
+    # 并发点击时，子进程写入 runtime 前也只允许启动一次。
+    with START_LOCK:
+        return _start_scheduler(fenek_only)
+
+
+def _start_scheduler(fenek_only):
     """
     Returns:
         str: 启动不了的原因，启动了返回空字符串
@@ -193,8 +202,10 @@ def start_scheduler():
     global SCHEDULER
     if read_runtime(CONFIG_NAME).get('alive') or (SCHEDULER is not None and SCHEDULER.poll() is None):
         return '已经在运行了'
-    clear_commands(CONFIG_NAME, 'stop')
-    cmd = [sys.executable, os.path.join(ROOT, 'zjcs.py'), '--config', CONFIG_NAME, '--loop']
+    if not fenek_only:
+        clear_commands(CONFIG_NAME, 'stop')
+    args = ['--task', 'FenekPuzzle'] if fenek_only else ['--loop']
+    cmd = [sys.executable, os.path.join(ROOT, 'zjcs.py'), '--config', CONFIG_NAME, *args]
     if os.name != 'nt':
         # 新会话：关掉终端窗口（SIGHUP）或配置界面，脚本照样跑；它是进程组组长，强制停止时连同 adb 一起结束
         SCHEDULER = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -213,6 +224,19 @@ def start_scheduler():
             if not extra:
                 raise
     return ''
+
+
+def queue_task(task):
+    # 与启动共用锁，覆盖单次子进程还没写 runtime 的窗口。
+    with START_LOCK:
+        runtime = read_runtime(CONFIG_NAME)
+        single_running = runtime.get('alive') and runtime.get('mode') == 'task'
+        single_starting = (SCHEDULER is not None and SCHEDULER.poll() is None
+                           and SCHEDULER.args[-2:] == ['--task', 'FenekPuzzle'])
+        if single_running or single_starting:
+            return '单次任务正在运行，结束后再立即执行其他任务', False
+        send_command(CONFIG_NAME, {'action': 'run_now', 'task': task})
+        return '', not runtime.get('alive') and not _start_scheduler(fenek_only=False)
 
 
 def kill_tree(pid):
@@ -449,8 +473,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(400, {'errors': errors})
                 config.save()
             return self.send_json(200, {'data': config.data})
-        if self.path == '/api/run/start':
-            error = start_scheduler()
+        if self.path in ('/api/run/start', '/api/run/fenek'):
+            error = start_scheduler(fenek_only=self.path == '/api/run/fenek')
             return self.send_json(409 if error else 200, {'error': error} if error else {'ok': True})
         if self.path == '/api/run/stop':
             if body.get('force'):
@@ -466,10 +490,9 @@ class Handler(BaseHTTPRequestHandler):
             task = body.get('task')
             if task not in task_names(current_config()):
                 return self.send_json(400, {'error': '没有这个任务'})
-            send_command(CONFIG_NAME, {'action': 'run_now', 'task': task})
-            started = False
-            if not read_runtime(CONFIG_NAME).get('alive'):
-                started = not start_scheduler()
+            error, started = queue_task(task)
+            if error:
+                return self.send_json(409, {'error': error})
             return self.send_json(200, {'ok': True, 'started': started})
         if self.path == '/api/device/check':
             return self.send_json(200, check_device())

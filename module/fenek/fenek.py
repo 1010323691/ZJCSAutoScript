@@ -4,7 +4,8 @@
 活动每期换玩法，每期 18 关按顺序解锁，三种小游戏各 6 关：
 - 第一期（11-04）：音符晶灯、元素链接、石板谜题（本文件里的三个 Solver）。
 - 第二期（11-27）：推箱子（sokoban.py）、能量回路（circuit.py）、石碑谜题（stele.py，和石板谜题不是一个玩法）。
-进关后按画面认玩法（detect_game），哪一期的都能打。关卡列表里当前能打的那关图标右上有红点「!」，
+- 第三期（12-18）：音符晶灯、石板谜题、炮台谜题（cannon.py）。
+进关后按画面认玩法（detect_game）。关卡列表里当前能打的那关图标右上有红点「!」，
 打完的关奖励打勾、可以重玩。每关解开后弹「解谜成功」，点「继续下一关」直接进下一关。
 
 不用道具：场景右侧的菲涅克石像 / 右上角的狐狸头像是「供奉黄金甲虫帮我解谜」，绝不点（用户 11-05：不可以使用道具直接破关）。
@@ -23,6 +24,7 @@ from module.base.timer import Timer
 from module.base.utils import area_offset
 from module.exception import GamePageUnknownError, GameStuckError, GameTooManyClickError, TaskNotImplemented
 from module.fenek.assets import *
+from module.fenek.cannon import CannonSolver
 from module.fenek.circuit import CircuitSolver
 from module.fenek.sokoban import SokobanSolver
 from module.fenek.stele import SteleSolver
@@ -30,7 +32,7 @@ from module.logger import logger
 from module.reward.assets import EVENT_CHECK, EVENT_ENTRY
 from module.reward.reward import LIST_REGION as EVENT_LIST_REGION, DailyReward
 from module.ui.assets import BACK_ARROW
-from module.ui.page import page_home
+from module.ui.page import Page, page_home
 
 # 关卡列表里红点「!」在当前关卡图标的右上方，图标中心在红点的左下（11-05：红点 (285,184) → 音符晶灯1 (200,250)）
 LEVEL_FROM_DOT = (-85, 65)
@@ -38,18 +40,30 @@ LIST_REGION = (0, 100, 720, 1180)
 MAX_LEVELS = 18
 
 
+class ChestResultUnknown(GamePageUnknownError):
+    """开箱后没看见结算，必须回列表核对进度。"""
+
+
 def open_chest(main, region):
     """
     解开后场景里出现的宝箱（音符晶灯、石板谜题同一个样子）。找到就点开，直到「解谜成功」。
     宝箱可能是上次解开没点的（重启后游戏会直接回到这一关，宝箱还在）
     """
-    if YINFU_CHEST.match_region(main.device.image, region, similarity=0.8) > 0.8:
-        logger.info('宝箱出现，解开了')
+    for attempt in range(3):
+        if not main.find(YINFU_CHEST, region, similarity=0.8):
+            if not attempt:
+                return False
+            break
+        logger.info('确认宝箱位置，点击领奖')
         x1, y1, x2, y2 = YINFU_CHEST.button
         chest = ClickArea('PUZZLE_CHEST', (x1 + 15, y1 + 15, x2 - 15, y2 - 15))
-        main.click_until(chest, main.appeared(PUZZLE_SUCCESS), handle_popups=False)
-        return True
-    return False
+        main.device.click(chest)
+        if main.wait_until_appear(PUZZLE_SUCCESS, offset=(20, 20), timeout=10, warn=False):
+            return True
+        # 走向宝箱途中镜头可能平移，必须用新截图定位。切页后不再点旧坐标。
+        if main.appear(FENEK_CHECK, offset=(10, 10)):
+            break
+    raise ChestResultUnknown('未捕获开箱结算')
 
 
 def character_position(image):
@@ -277,6 +291,12 @@ class YinfuSolver:
                 self.device.screenshot()
                 if open_chest(self.main, (220, 200, 500, 460)):
                     return True
+            # 末音靠近场地中央时，翅膀会遮住已经刷出的宝箱。先走开确认，避免重复踩开关。
+            self.tap(self.REST, 'YINFU_REST')
+            time.sleep(3.5)
+            self.device.screenshot()
+            if open_chest(self.main, (220, 200, 500, 460)):
+                return True
             logger.warning(f'敲完没出现宝箱（第 {rnd + 1} 轮），重新听')
         return False
 
@@ -909,11 +929,15 @@ class ShibanSolver:
                 dy = -(self.PITCH + 10)
             dx = 0
             touch_l, touch_r = left <= 12, right >= 708
-            if more_right or (touch_r and not touch_l):
+            if more_right:
                 # 往左拖，最多拖到左边贴边，看右边还有没有
                 dx = -min(left - 3, self.PITCH + 10)
-            elif more_left or (touch_l and not touch_r):
+            elif more_left:
                 dx = min(717 - right, self.PITCH + 10)
+            elif touch_l != touch_r:
+                # 仅一侧贴边但没有残缺格时先居中。直接拖满一列会使六列棋盘在两侧来回贴边。
+                # 若边外还有隐藏列，居中后会露出半列，下一次再按 more_left/right 调整。
+                dx = (720 - left - right) // 2
             if abs(dx) < 3 and abs(dy) < 3:
                 break
             self.drag(int(np.clip(dx, -500, 500)), int(np.clip(dy, -600, 600)))
@@ -1230,71 +1254,67 @@ class FenekPuzzle(DailyReward):
         hsv = cv2.cvtColor(self.device.image[150:500, 100:620], cv2.COLOR_RGB2HSV)
         return float(((hsv[..., 1] < 40) & (hsv[..., 2] > 170)).mean())
 
-    def detect_game(self, timeout=10):
-        """进关后认是哪种小游戏；也可能已经是「解谜成功」页"""
-        timer = Timer(timeout).start()
-        while 1:
-            self.device.screenshot()
-            if self.appear(FENEK_CHECK, offset=(10, 10)):
-                # 还在关卡列表（刚点进关，画面没切过去）
-                if timer.reached():
-                    return None
-                time.sleep(0.5)
-                continue
-            if self.appear(PUZZLE_SUCCESS, offset=(10, 10)):
-                return 'success'
-            if self.appear(HUILU_CHECK, offset=(10, 30)):
-                return 'huilu'
-            if self.appear(YUANSU_CHECK, offset=(10, 30)):
-                return 'yuansu'
-            game = self.new_game()
-            if game is not None:
-                return game
-            if SHIBAN_SCENE.match_region(self.device.image, (0, 150, 720, 800), similarity=0.75) > 0.75:
-                # 石板谜题场景里也有石像，但石像模板是在灰色石地上截的，草地上只有 0.83 左右，按树林认（0.88 以上，别处 0.35 以下）
-                return 'shiban'
-            if YINFU_STATUE.match_region(self.device.image, (480, 430, 720, 780), similarity=0.85) > 0.85 \
-                    and self.grey_floor() > 0.5:
-                # 音符晶灯是大片浅灰石地（0.80~0.90），石板谜题是草地（0.02）
-                return 'yinfu'
-            if self.panned_shiban():
-                return 'shiban'
-            if timer.reached():
-                return None
-            time.sleep(0.5)
-
-    def new_game(self):
-        """
-        第二期的推箱子 / 石碑谜题（画面上看得到岩块墙 / 石碑的冠）。石碑谜题和第一期石板谜题是同一片树林，
-        要在认树林之前先认石碑；关卡列表的图标也画着箱子、石碑，先排除列表
-        """
+    def game_on_screen(self):
+        """同一片树林可能是石碑或石板，优先认玩法专属物件。"""
         if self.appear(FENEK_CHECK, offset=(10, 10)) or self.appear(EVENT_CHECK, offset=(10, 10)):
             return None
-        if SHIBEI_CROWN.match_region(self.device.image, (0, 130, 720, 1000), similarity=0.85) > 0.85:
+        if self.appear(PUZZLE_SUCCESS, offset=(10, 10)):
+            return 'success'
+        if self.appear(HUILU_CHECK, offset=(10, 30)):
+            return 'huilu'
+        if self.appear(YUANSU_CHECK, offset=(10, 30)):
+            return 'yuansu'
+        if CannonSolver.matches(self.device.image):
+            return 'cannon'
+        if self.find(SHIBEI_CROWN, (0, 130, 720, 1000)):
             return 'shibei'
-        if SOKO_WALL.match_region(self.device.image, (0, 0, 720, 1000), similarity=0.85) > 0.85:
+        if self.find(SOKO_WALL, (0, 0, 720, 1000)):
             return 'soko'
+        if self.find(YINFU_STATUE, (480, 430, 720, 780)) and self.grey_floor() > 0.5:
+            return 'yinfu'
+        # 拖过的画面可能看不到树林。单凭灰色格子会把其他场景也认成石板。
+        hsv = cv2.cvtColor(self.device.image[125:980], cv2.COLOR_RGB2HSV)
+        if cv2.inRange(hsv, (35, 40, 50), (95, 255, 255)).mean() > 0.3 * 255:
+            tiles = len(ShibanSolver.read_board(self.device.image))
+            if tiles >= 4 and self.find(SHIBAN_SCENE, (0, 150, 720, 800), similarity=0.75):
+                return 'shiban'
+            if tiles >= 6 and self.appear(BACK_ARROW, offset=(20, 20)):
+                return 'shiban'
         return None
 
-    def panned_shiban(self):
-        """拖过画面的石板谜题：看不到树林了，但左下有「<」、草地上有一片石板"""
-        # 关卡列表的关卡图标也是灰色方块，先排除列表和活动汇总（11-05 刚点进关时还是列表画面，误认过一次）
-        if self.appear(FENEK_CHECK, offset=(10, 10)) or self.appear(EVENT_CHECK, offset=(10, 10)):
-            return False
-        return self.appear(BACK_ARROW, offset=(20, 20)) and len(ShibanSolver.read_board(self.device.image)) >= 6
+    def detect_game(self, timeout=30):
+        timer = Timer(timeout).start()
+        while True:
+            self.device.screenshot()
+            game = self.game_on_screen()
+            if game or timer.reached():
+                return game
+            time.sleep(0.5)
+
+    @staticmethod
+    def last_rewards_checked(image):
+        """列表底部右列的三个金色勾，相邻间距 80 像素。"""
+        hsv = cv2.cvtColor(image[875:1170, 395:645], cv2.COLOR_RGB2HSV)
+        mask = cv2.inRange(hsv, (18, 60, 150), (39, 255, 255))
+        stats = cv2.connectedComponentsWithStats(mask)[2]
+        marks = [(x + w // 2, y + h // 2) for x, y, w, h, a in stats
+                 if 28 <= w <= 40 and 21 <= h <= 33 and 300 <= a <= 550]
+        return any(all(any(abs(x - target) < 10 and abs(y - row) < 5 for x, y in marks)
+                       for target in (47, 127, 207)) for _, row in marks)
 
     def enter_current_level(self):
-        """关卡列表里找红点，点它左下的关卡图标。没有红点说明全打完了"""
-        for _ in range(2):
-            self.device.screenshot()
-            if REWARD_BADGE.match_region(self.device.image, LIST_REGION, similarity=0.7) > 0.7:
+        time.sleep(1.5)
+        for _ in self.list_frames(FENEK_CHECK, 'FENEK_LEVELS'):
+            if self.find(REWARD_BADGE, LIST_REGION, similarity=0.7):
                 x1, y1, x2, y2 = area_offset(REWARD_BADGE.area, REWARD_BADGE._offset)
                 x, y = (x1 + x2) // 2 + LEVEL_FROM_DOT[0], (y1 + y2) // 2 + LEVEL_FROM_DOT[1]
+                if min(abs(x - 200), abs(x - 526)) > 30 or not 150 <= y <= 1150:
+                    continue
                 logger.info(f'当前关卡在 ({x}, {y})')
                 self.device.click(ClickArea('FENEK_LEVEL', (x - 15, y - 15, x + 15, y + 15)))
                 return True
-            # 列表一般会自己滚到当前关，没看到就等一下动画再看
-            time.sleep(1.5)
+        if not self.last_rewards_checked(self.device.image):
+            raise GamePageUnknownError('未找到当前关卡，也未确认末关奖励已领取')
         return False
 
     def solve_level(self):
@@ -1312,6 +1332,8 @@ class FenekPuzzle(DailyReward):
             return CircuitSolver(self).run()
         if game == 'shibei':
             return SteleSolver(self).run()
+        if game == 'cannon':
+            return CannonSolver(self).run()
         if game == 'soko':
             if SokobanSolver(self).run():
                 return True
@@ -1323,6 +1345,8 @@ class FenekPuzzle(DailyReward):
             if self.detect_game() != 'soko':
                 return False
             return SokobanSolver(self).run()
+        if self.appear(FENEK_CHECK, offset=(10, 10)):
+            raise GamePageUnknownError('点击后仍在关卡列表')
         raise TaskNotImplemented('菲涅克的谜题：认不出这一关的玩法')
 
     def leave_level(self, timeout=120):
@@ -1369,110 +1393,125 @@ class FenekPuzzle(DailyReward):
         finally:
             self.device.long_wait(False)
 
-    def locate(self, timeout=15):
-        """
-        认出现在在活动的哪一步：'level'（关卡里或「解谜成功」页）/ 'list' / 'event' / 'home'。
-        认不出就当成在关卡里（重启后游戏会直接回到上次的关卡），只按左下「<」往外退
-        """
-        timer = Timer(timeout).start()
-        while 1:
+    def return_home(self):
+        """先回家园，避免从手动重玩或半解的棋盘开始。未知场景不点空白处。"""
+        from module.handler.assets import ANNOUNCE_CHECK, LOGIN_CHECK
+        from module.handler.login import LoginHandler
+        from module.reward.reward import THIN_BACK_PAGES
+
+        login = LoginHandler(self.config, self.device)
+        timer = Timer(25).start()
+        while not timer.reached():
             self.device.screenshot()
-            if self.appear(FENEK_CHECK, offset=(10, 10)):
-                return 'list'
-            if self.appear(EVENT_CHECK, offset=(10, 10)):
-                return 'event'
             if self.ui_page_appear(page_home):
-                return 'home'
-            if self.appear(PUZZLE_SUCCESS, offset=(10, 10)) or self.appear(YUANSU_CHECK, offset=(10, 30)) \
-                    or self.appear(HUILU_CHECK, offset=(10, 30)) or self.new_game() is not None \
-                    or YINFU_STATUE.match_region(self.device.image, (480, 430, 720, 780), similarity=0.85) > 0.85 \
-                    or SHIBAN_SCENE.match_region(self.device.image, (0, 150, 720, 800), similarity=0.75) > 0.75 \
-                    or self.panned_shiban():
-                return 'level'
-            if self.appear(PLAYER_INFO, offset=(20, 20), interval=3) or self.appear(PET_INFO, offset=(20, 20), interval=3):
-                logger.info('关掉玩家信息面板')
-                self.device.back()
-                continue
-            if self.appear(STATUE_LEAVE, offset=(20, 20), interval=3):
+                return
+            if self.appear(LOGIN_CHECK, offset=(20, 20)) or self.appear(ANNOUNCE_CHECK, offset=(20, 20)):
+                login.handle_app_login()
+                return
+            if self.appear(STATUE_LEAVE, offset=(20, 20)):
                 self.device.click(STATUE_LEAVE)
-                continue
-            if timer.reached():
-                return None
-            time.sleep(0.5)
+            elif self.appear(PLAYER_INFO, offset=(20, 20)) or self.appear(PET_INFO, offset=(20, 20)):
+                self.device.back()
+            elif self.appear(FENEK_CHECK, offset=(10, 10)) or any(
+                    self.appear(check, offset=(10, 10)) for check in THIN_BACK_PAGES):
+                self.back_home()
+                return
+            elif any(self.ui_page_appear(page) for page in Page.all_pages.values()):
+                self.ui_goto(page_home)
+                return
+            elif self.appear(LEAVE_CONFIRM, offset=(20, 20)) or self.game_on_screen():
+                if not self.leave_level():
+                    break
+                self.back_home()
+                return
+            elif not self.ui_additional() and self.appear(BACK_ARROW, offset=(20, 20), interval=3):
+                self.device.click(BACK_ARROW)
+            time.sleep(0.8)
+        logger.warning('无法安全返回家园，重新登录')
+        login.app_restart()
+
+    def list_frames(self, check, name, limit=12):
+        """识别页标题后逐屏检查，滑到底后再确认一次。滚动中不点击。"""
+        previous = None
+        unchanged = 0
+        for _ in range(limit):
+            self.device.screenshot()
+            if not self.appear(check, offset=(10, 10)):
+                raise GamePageUnknownError(f'列表标题消失：{check}')
+            yield self.device.image
+            current = self.device.image[150:1140:4, 40:680:4].copy()
+            if previous is not None and cv2.absdiff(previous, current).mean() < 3:
+                unchanged += 1
+                if unchanged >= 2:
+                    return
+            else:
+                unchanged = 0
+            previous = current
+            self.device.swipe((360, 940), (360, 380), duration=800, name=name)
+            time.sleep(1.2)
+        raise GamePageUnknownError(f'未确认列表底部：{check}')
 
     def goto_list(self):
-        """
-        不管从哪里开始，走到关卡列表，返回 'list'；已经在关卡里返回 'level'（直接接着打，不退出：
-        11-05 从石板谜题退出两次卡在「加载中」一分多钟）。返回 None 表示活动汇总里没有这个活动
-        """
-        where = self.locate()
-        logger.attr('FenekLocate', where)
-        if where == 'level':
-            return 'level'
-        if where is None:
-            # 认不出就按「<」往外退
-            if self.leave_level():
-                return 'list'
+        self.return_home()
+        if not self.ui_click(EVENT_ENTRY, check_button=EVENT_CHECK, offset=(10, 10), retry_wait=3, timeout=15):
             raise GamePageUnknownError
-        if where == 'list':
-            return 'list'
-        if where == 'home':
-            if not self.ui_click(EVENT_ENTRY, check_button=EVENT_CHECK, offset=(10, 10), retry_wait=3, timeout=15):
-                raise GamePageUnknownError
-        if self.open_event_card(EVENT_FENEK, FENEK_CHECK, need_dot=False):
-            return 'list'
-        # open_event_card 在「找到卡片但点进去没反应」时也返回 False：卡片还在就是进不去，不能当成活动结束（会白丢一天）
-        self.device.screenshot()
-        if self.appear(FENEK_CHECK, offset=(10, 10)):
-            return 'list'
-        if self.find(EVENT_FENEK, EVENT_LIST_REGION, similarity=0.8):
-            raise GamePageUnknownError('活动汇总里有菲涅克的谜题，但点不进去')
+        self.list_to_top()
+        for _ in self.list_frames(EVENT_CHECK, 'FENEK_EVENTS'):
+            if self.find(EVENT_FENEK, EVENT_LIST_REGION, similarity=0.8):
+                if not self.click_until(EVENT_FENEK, self.appeared(FENEK_CHECK, offset=(10, 10)),
+                                        abort=lambda: not self.appear(EVENT_CHECK, offset=(10, 10)),
+                                        handle_popups=False, skip_first_screenshot=True):
+                    if not self.wait_until_appear(FENEK_CHECK, offset=(10, 10), timeout=10):
+                        raise GamePageUnknownError('活动汇总里有菲涅克的谜题，但点不进去')
+                return 'list'
         return None
 
-    def play_levels(self, enter=True):
-        """从关卡列表进当前关（enter=False 时已经在关卡里），一关接一关打。返回解开的关数，没解开返回 None"""
-        if enter:
-            time.sleep(1.5)
-            if not self.enter_current_level():
-                logger.info('关卡列表里没有红点，全部打完了')
-                return 0
-        solved = 0
-        for _ in range(MAX_LEVELS):
-            if not self.solve_level():
-                logger.warning('这一关没解开')
+    def play_levels(self):
+        if not self.enter_current_level():
+            logger.info('末关奖励已领取，无需重玩')
+            return 0
+        for solved in range(1, MAX_LEVELS + 1):
+            if not self.solve_level() or not self.wait_until_appear(PUZZLE_SUCCESS, offset=(10, 10), timeout=10):
+                logger.warning('未确认解谜成功')
                 return None
-            solved += 1
-            # 「解谜成功」页：有「继续下一关」就接着打，没有就退出
-            self.wait_until_appear(PUZZLE_SUCCESS, offset=(10, 10), timeout=5)
+            logger.info(f'本次已解开 {solved} 关')
             time.sleep(1)
-            self.device.screenshot()
-            if self.appear(PUZZLE_NEXT, offset=(10, 10)):
-                self.click_until(PUZZLE_NEXT, self.gone(PUZZLE_SUCCESS, offset=(10, 10)), handle_popups=False)
-                time.sleep(2)
+            result = self.wait_any([PUZZLE_NEXT, PUZZLE_EXIT_ONLY, FENEK_CHECK], timeout=10)
+            if result == FENEK_CHECK:
+                # 领奖动画中多点了一下可能直接回到列表。重新定位红点，不沿用旧坐标。
+                if not self.enter_current_level():
+                    return solved
                 continue
-            logger.info('没有「继续下一关」，退出')
-            break
-        return solved
+            if result == PUZZLE_EXIT_ONLY:
+                return solved
+            if result != PUZZLE_NEXT or solved == MAX_LEVELS:
+                raise GamePageUnknownError('未能确认末关结算')
+            self.click_until(PUZZLE_NEXT, self.gone(PUZZLE_SUCCESS, offset=(10, 10)), handle_popups=False)
+            time.sleep(2)
+        raise GamePageUnknownError('达到关卡上限，仍未确认末关结算')
 
     def run(self):
         logger.hr('Fenek puzzle', level=1)
-        where = self.goto_list()
-        if where is None:
-            logger.info('活动汇总里没有菲涅克的谜题（活动可能已结束）')
+        if self.goto_list() is None:
             self.back_home()
-            return True
+            raise TaskNotImplemented('活动汇总里没有菲涅克的谜题（活动可能已结束）')
         try:
-            solved = self.play_levels(enter=where == 'list')
-        except (GameStuckError, GameTooManyClickError, GamePageUnknownError, TaskNotImplemented):
-            # 游戏还在、只是卡住或认不出时，先自己退回列表：框架的恢复会「点上方空白处」，在场景里会点到角色。
-            # 游戏没了（GameNotRunningError）、要停机（ScriptError / RequestHumanTakeover）就直接抛，不在这里空转。
-            # 退的时候再出错只记一下，抛原来的异常
             try:
-                self.leave_level()
-            except Exception as e:
-                logger.warning(f'出错后退出关卡也失败: {type(e).__name__} {e}')
+                solved = self.play_levels()
+            except ChestResultUnknown:
+                logger.warning('开箱结算未确认，从关卡列表重新检查进度')
+                if self.goto_list() != 'list':
+                    raise
+                solved = self.play_levels()
+            if solved is None:
+                self.device.save_screenshots()
+        except (GameStuckError, GameTooManyClickError, GamePageUnknownError, TaskNotImplemented):
+            self.device.save_screenshots()
+            if self.leave_level():
+                self.back_home()
             raise
-        self.leave_level()
+        if not self.leave_level():
+            raise GamePageUnknownError('退出菲涅克关卡失败')
         self.back_home()
         if solved is None:
             return False

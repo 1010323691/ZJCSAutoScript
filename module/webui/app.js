@@ -424,8 +424,15 @@
       panel: raidPanel,
     },
     FenekPuzzle: {
-      sentence: () => '从当前关打到打不动为止，不用黄金甲虫',
-      panel: () => info([h('p', { class: 'plain' }, '精彩活动 → 菲涅克的谜题：每期换玩法，进关后自动认是哪种。第一期：音符晶灯听旋律再按顺序敲晶石柱，元素链接自动连线铺满棋盘，石板谜题算出一笔点亮的路线再一格一格走；第二期：推箱子算出推法逐个推到目标，能量回路交换石板接通回路，石碑谜题算出每块点几下让石碑全部升到 3 级。两期各 18 关都能解。只领每关的通关奖励，不点菲涅克的「帮我解谜」（要供奉黄金甲虫）。')]),
+      sentence: () => '从当前未通关关卡开始，逐关识别玩法，不用黄金甲虫',
+      panel: () => [
+        field('单独清理活动', h('div', { class: 'btn-row' }, fenekButton(true),
+          h('a', { class: 'link-btn', href: '#/run' }, '查看运行情况', icon('arrow', 13))),
+          h('p', { class: 'hint' }, '停止其他任务后可单独启动，无需打开日常开关。使用已保存的设备设置，完成后回家园并停止。')),
+        rules('从家园进入精彩活动，按标题找菲涅克的谜题。',
+          '逐关识别音符晶灯、元素链接、石板谜题、推箱子、能量回路、石碑谜题或炮台谜题，顺序不限。',
+          '只领通关奖励，不使用黄金甲虫。遇到未知玩法时停止解谜并保留截图。'),
+      ],
     },
     DailyReward: {
       sentence() {
@@ -1311,13 +1318,23 @@
     refresh();
   }
 
-  async function startRun() {
+  function fenekButton(primary = false) {
+    return h('button', {
+      type: 'button', class: primary ? 'btn btn-primary' : 'btn btn-sm',
+      title: '只跑菲涅克的谜题，完成后自动停止',
+      show: () => runState().kind === 'stopped' && !R.busy,
+      onclick: () => startRun(true),
+    }, icon('play', 14), '启动菲涅克清理');
+  }
+
+  async function startRun(fenekOnly = false) {
     if (R.busy) return;
     R.busy = 'start';
     refresh();
-    const r = await post('/api/run/start');
+    const r = await post(fenekOnly ? '/api/run/fenek' : '/api/run/start');
     R.busy = '';
-    if (r.ok) toast(D.changes > 0 ? '已启动。还有没保存的改动，脚本用的是已保存的设置' : '已启动，到期的任务马上开始跑', D.changes > 0 ? 'error' : 'ok');
+    if (r.ok && fenekOnly) toast('已单独启动菲涅克清理，使用已保存的设备设置');
+    else if (r.ok) toast(D.changes > 0 ? '已启动。还有没保存的改动，脚本用的是已保存的设置' : '已启动，到期的任务马上开始跑', D.changes > 0 ? 'error' : 'ok');
     else if (r.status) toast(r.data.error || '启动失败', 'error');
     await pollStatus();
   }
@@ -1335,8 +1352,10 @@
 
   const ranToday = (t) => t.last_run && t.result === 'success' && dayStart(new Date(t.last_run)) === dayStart(new Date());
 
+  const singleTaskRunning = () => !!(R.status?.runtime.alive && R.status.runtime.mode === 'task');
+
   async function runNow(t) {
-    if (t.run_now) return;
+    if (singleTaskRunning() || t.run_now) return;
     // 今天已经成功跑过的再跑一次，可能会再花晨星，要多点一下确认
     const c = R.confirm.get(t.task);
     if (ranToday(t) && !(c && Date.now() - c < 4000)) {
@@ -1363,7 +1382,7 @@
     if (R.offline) return 'off';
     const k = runState().kind;
     // 命令行 --task 单独跑的任务不接收停止指令，只给强制停止
-    const single = !!(R.status && R.status.runtime.alive && R.status.runtime.mode === 'task');
+    const single = singleTaskRunning();
     if (k === 'stopped' || k === 'unknown') return 'start';
     if (k === 'stopping' || single) return 'force';
     return 'stop';
@@ -1642,8 +1661,9 @@
     return h('button', {
       type: 'button',
       class: 'btn btn-sm' + (confirming ? ' confirm' : ''),
+      disabled: singleTaskRunning,
       onclick: () => runNow(t),
-      title: confirming ? '今天已经成功跑过，再跑可能会再花晨星' : kind === 'off' ? '开关没开也可以先跑一次试试' : '插到队首，当前任务做完马上跑',
+      title: () => singleTaskRunning() ? '单次任务结束后可立即执行' : confirming ? '今天已经成功跑过，再跑可能会再花晨星' : kind === 'off' ? '开关没开也可以先跑一次试试' : '插到队首，当前任务做完马上跑',
     }, icon('play', 11), confirming ? '再点一次确认' : kind === 'off' ? '试跑一次' : '立即执行');
   }
 
@@ -1801,7 +1821,7 @@
               h('button', { type: 'button', role: 'switch', class: 'mini-switch', 'aria-checked': () => String(SC.auto), onclick: setScreenAuto }, h('span', { class: 'switch' }), '自动刷新')),
             h('div', { class: () => 'caption' + (runInfo().bad || R.offline ? ' error' : runState().kind === 'stopping' ? ' warn' : '') }, h('span', null, runDetail))),
           h('div', { class: 'block' },
-            h('div', { class: 'block-head' }, h('h3', null, '运行设置'), h('a', { class: 'link-btn', href: '#/settings', style: { 'margin-left': 'auto', 'font-size': '12px' } }, '去设置', icon('arrow', 13))),
+            h('div', { class: 'block-head' }, h('h3', null, '运行设置'), fenekButton(), h('a', { class: 'link-btn', href: '#/settings', style: { 'margin-left': 'auto', 'font-size': '12px' } }, '去设置', icon('arrow', 13))),
             h('div', { class: 'kv' },
               h('div', null, h('label', null, '每天开始'), h('span', { class: 'v' }, h('b', null, () => localTime(get('Scheduler', 'ServerUpdate'), get('Scheduler', 'ServerTimezone'))), ' 你电脑上的时间')),
               h('div', null, h('label', null, '开着的'), h('span', { class: 'v' }, h('b', null, () => D.enabled + ' / ' + D.tasks), ' 项 · ', h('a', { class: 'link-btn', href: '#/route' }, '改路线'))),
@@ -1964,7 +1984,7 @@
           h('div', { class: 'err-split' }, errorList, errorShots))));
   }
 
-  // ---------- 活动、工具（占位） ----------
+  // ---------- 暂无任务的页面 ----------
   function emptyPage(id, title, ic, lines) {
     return h('section', { class: 'page', show: () => page === id },
       h('div', { class: 'scroll' },
@@ -2219,10 +2239,13 @@
           h('main', { class: 'panel' },
             runPage(),
             routePage(shown),
-            emptyPage('events', '活动', 'flag', [
-              '每个活动任务会写明开始和结束日期，过期后自动不跑，也不会混进每天的路线。',
-              '有新活动要自动化时告诉我，打通后会出现在这一页。',
-            ]),
+            h('section', { class: 'page', show: () => page === 'events' },
+              h('div', { class: 'scroll settings' },
+                h('div', { class: 'settings-inner' },
+                  h('div', { class: 'set-group' },
+                    h('h2', null, icon('flag', 16), '菲涅克的谜题'),
+                    h('p', null, () => runState().task === 'FenekPuzzle' ? '正在清理菲涅克的谜题' : SPEC.FenekPuzzle.sentence()),
+                    h('div', { class: 'set-body' }, SPEC.FenekPuzzle.panel()))))),
             emptyPage('tools', '工具', 'tool', [
               '比如一次性的推图、批量领取这类不需要每天做的事。',
               '有需要时告诉我，做好后会出现在这一页，点一下就跑。',

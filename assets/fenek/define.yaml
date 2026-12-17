@@ -108,3 +108,41 @@ HUILU_CHECK:
 SHIBEI_CROWN:
   screen: fenek2_C1_石碑谜题3_拖动
   area: [228, 677, 288, 722]
+
+# 炮台谜题。方向按逆时针顺序，模板中心是地格中心。
+CANNON_UP:
+  screen: fenek_cannon_15a
+  area: [313, 439, 407, 531]
+CANNON_LEFT:
+  screen: fenek_cannon_13a
+  area: [313, 352, 407, 444]
+CANNON_DOWN:
+  screen: fenek_cannon_13a
+  area: [4, 455, 98, 547]
+CANNON_RIGHT:
+  screen: fenek_cannon_13a
+  area: [416, 661, 510, 753]
+FIRE_UP:
+  screen: fenek_cannon_15a
+  area: [541, 848, 591, 946]
+FIRE_LEFT:
+  screen: fenek_cannon_16c
+  area: [627, 428, 697, 524]
+FIRE_DOWN:
+  screen: fenek_cannon_14g
+  area: [256, 342, 306, 440]
+FIRE_RIGHT:
+  screen: fenek_cannon_15f
+  area: [212, 848, 282, 944]
+CANNON_VINE:
+  screen: fenek_cannon_15a
+  area: [316, 645, 404, 737]
+CANNON_GOAL:
+  screen: fenek_cannon_15a
+  area: [419, 851, 507, 943]
+CANNON_ROCK:
+  screen: fenek_cannon_15a
+  area: [222, 546, 292, 630]
+CANNON_THORN:
+  screen: fenek_cannon_16c
+  area: [103, 843, 191, 931]
