@@ -185,7 +185,16 @@ def status():
     }
 
 
-def start_scheduler():
+START_LOCK = threading.Lock()
+
+
+def start_scheduler(fenek_only=False):
+    # 并发点击时，子进程写入 runtime 前也只允许启动一次。
+    with START_LOCK:
+        return _start_scheduler(fenek_only)
+
+
+def _start_scheduler(fenek_only):
     """
     Returns:
         str: 启动不了的原因，启动了返回空字符串
@@ -193,8 +202,10 @@ def start_scheduler():
     global SCHEDULER
     if read_runtime(CONFIG_NAME).get('alive') or (SCHEDULER is not None and SCHEDULER.poll() is None):
         return '已经在运行了'
-    clear_commands(CONFIG_NAME, 'stop')
-    cmd = [sys.executable, os.path.join(ROOT, 'zjcs.py'), '--config', CONFIG_NAME, '--loop']
+    if not fenek_only:
+        clear_commands(CONFIG_NAME, 'stop')
+    args = ['--task', 'FenekPuzzle'] if fenek_only else ['--loop']
+    cmd = [sys.executable, os.path.join(ROOT, 'zjcs.py'), '--config', CONFIG_NAME, *args]
     if os.name != 'nt':
         # 新会话：关掉终端窗口（SIGHUP）或配置界面，脚本照样跑；它是进程组组长，强制停止时连同 adb 一起结束
         SCHEDULER = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -449,8 +460,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(400, {'errors': errors})
                 config.save()
             return self.send_json(200, {'data': config.data})
-        if self.path == '/api/run/start':
-            error = start_scheduler()
+        if self.path in ('/api/run/start', '/api/run/fenek'):
+            error = start_scheduler(fenek_only=self.path == '/api/run/fenek')
             return self.send_json(409 if error else 200, {'error': error} if error else {'ok': True})
         if self.path == '/api/run/stop':
             if body.get('force'):
