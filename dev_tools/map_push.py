@@ -63,6 +63,8 @@ class MapPush:
         self.puzzles = 0
         # 回到地图之前关了几次道具说明框
         self.closed = 0
+        # 回到地图之前转盘点过了没有
+        self.spun = False
         # 刚解锁了女神像：人所在的区域推完了
         self.unlocked = False
         # 认过的区域：{推荐战力: 名字}
@@ -135,6 +137,7 @@ class MapPush:
             self.shot()
             if self.on_map():
                 self.closed = 0
+                self.spun = False
                 now = self.position()
                 if now == last:
                     return
@@ -216,11 +219,11 @@ class MapPush:
         # 推图中开宝箱会弹「命运大转盘」，点一次（用户 12-26；实测不扣转盘券），转完自己回地图领奖
         if self.appear('WHEEL', (200, 100, 520, 220), 0.9):
             if self.appear('SPIN', (200, 1060, 520, 1140), 0.9):
+                if self.spun:
+                    self.stop('转盘点过一次后又可以点了，不再点')
                 logger.info('命运大转盘，转一次')
+                self.spun = True
                 self.tap(360, 1101, wait=8)
-                self.shot()
-                if self.appear('WHEEL', (200, 100, 520, 220), 0.9) and self.appear('SPIN', (200, 1060, 520, 1140), 0.9):
-                    self.stop('转盘点过一次后还停在原地，不再点')
             else:
                 time.sleep(1.5)
             return True
