@@ -63,6 +63,8 @@ class MapPush:
         self.puzzles = 0
         # 刚解锁了女神像：人所在的区域推完了
         self.unlocked = False
+        # 认过的区域：{推荐战力: 名字}
+        self.known = {}
         # 自己名字的模板；世界坐标 (0, 0) 那格在画面上的位置（镜头不动时不变）
         self.player = None
         self.camera = None
@@ -359,7 +361,8 @@ class MapPush:
             power = next((parse_power(l[2]) for l in above if parse_power(l[2])), None)
             # 挨着区域名的图标会被认成数字、字母，只留汉字
             names = [re.sub(r'[^\u4e00-\u9fff]', '', l[2]) for l in above if parse_power(l[2]) is None]
-            name = next((n for n in names if len(n) >= 2), None)
+            # 名字被白框压住认不出时，按先前认过的推荐战力认区域
+            name = next((n for n in names if len(n) >= 2), None) or self.known.get(power)
             if name:
                 areas[name] = (int(match.group(1)), power, x, y)
         # 白框压在字上时整页识别会漏掉「探索度」那行，按区域名的位置单独再认一次
@@ -571,10 +574,16 @@ class MapPush:
                     return None
         else:
             self.stop(f'大地图上找不到「{name}」的探索度')
+        if areas[name][1]:
+            self.known[areas[name][1]] = name
         x, y = areas[name][2:]
         for oy in (0, -50, 20, -60):
             self.hold(x, y + oy)
             self.shot()
+            if not self.on_big_map():
+                # 按到了已激活的传送门，弹出「传送」框，点框外关掉
+                self.tap(360, 1200, wait=1.2)
+                self.shot()
             view = self.view(zoom=False)
             if view and abs(view[0] - x) < 25 and abs(view[1] - y - oy) < 25:
                 break
@@ -584,7 +593,8 @@ class MapPush:
         self.open_big_map()
         areas = self.big_map_areas()
         # 挨着地图边的区域移不到中间，名字会被底部、顶部的按钮挡住（吊臂工地），拖开再认
-        for dx, dy in ((0, -1), (0, 2), (1, -1), (-2, 0)):
+        # 四个斜角和上下左右都走到
+        for dx, dy in ((1, 0), (0, -1), (0, 2), (-2, 0), (0, -2), (1, 0), (0, 2)):
             if name in areas:
                 break
             self.swipe(330 - dx * 115, 600 - dy * 150, 330 + dx * 115, 600 + dy * 150, duration=1200, wait=1.2)
@@ -601,7 +611,8 @@ class MapPush:
     def too_strong(self, x, y):
         """大地图上「探索度」那行是红字：推荐战力比自身高太多。白、绿、橙字都能推（用户 12-26）"""
         r, g, b = (self.image[y - 12:y + 12, x - 70:x + 70, i].astype(int) for i in range(3))
-        return ((r > 170) & (g < 100) & (b < 110)).sum() > 60
+        # 橙字 (220,107,15) 的绿远大于蓝，红字 (202,75,74) 两者接近
+        return ((r > 170) & (g < 120) & (b < 120) & (g - b < 40)).sum() > 60
 
     def check_power(self, name, need, red):
         """red：大地图上是不是红字"""
@@ -961,10 +972,13 @@ class MapPush:
                 # 已经解锁过
                 self.close_big_map()
                 return
-            origin = info[2:]
-            mask = self.region_mask(*origin)
-            gold = self.badges(mask) or [d for d in self.dots(mask, [origin]) if d[0] == '宝箱']
-            gold = [d for d in gold if self.key(d, origin) not in tried]
+            # 神像可能在画面外，和找点一样往四周拖着看
+            for info, mask in self.look_around(name, info):
+                origin = info[2:]
+                gold = self.badges(mask) or [d for d in self.dots(mask, [origin]) if d[0] == '宝箱']
+                gold = [d for d in gold if self.key(d, origin) not in tried]
+                if gold:
+                    break
             if not gold:
                 break
             target = min(gold, key=lambda d: abs(d[1] - 360) + abs(d[2] - 640))
