@@ -28,21 +28,28 @@ GIFT_CHECK:             # 「馈赠总览」标题
 MALL_CHECK:             # 商城「超值精选」标题
   screen: rd_mall
   area: [40, 36, 180, 69]
-MALL_DAILY_CHECK:       # 「每日特惠」大标题
-  screen: rd_mall_daily
-  area: [200, 307, 527, 387]
+MALL_DAILY_CHECK:       # 「每日好礼」页标题
+  screen: mall7_daily
+  area: [200, 310, 527, 387]
 MALL_CARD_CHECK:        # 「月卡」标题
   screen: rd_mall_card
   area: [73, 36, 144, 67]
 EVENT_CHECK:            # 精彩活动「活动汇总」标题
   screen: rd_event
   area: [40, 36, 175, 69]
-SEASON_CHECK:           # 赛季活动「闪耀羁绊」logo
-  screen: rd_season
-  area: [100, 440, 380, 560]
-JM_CHECK:               # 「晶芒淬炼」标题
-  screen: rd_season_jm
-  area: [60, 24, 193, 56]
+SEASON_CHECK:           # 赛季活动 logo，每个赛季都换（现在是 S7「末世曙光」）
+  screen: s7_03_season
+  area: [250, 405, 480, 470]
+SEASON_PASS_CHECK:      # 赛季「重装协议」标题（布局和商城「巡礼之证」一样，两个页签都有）
+  screen: s7_04_armor
+  area: [495, 28, 695, 80]
+SEASON_SIGN_CHECK:      # 赛季「前线通讯」标题（14 天签到）
+  screen: s7_07_comm
+  area: [210, 320, 505, 405]
+SEASON_SIGN_CLAIM:      # 「前线通讯」当天格子右上的蓝色「领取」（粉色「补签」不认）
+  screen: s7_07_comm
+  area: [453, 435, 495, 461]
+  button: [400, 475, 470, 545]
 MIBAO_CHECK:            # 「秘宝大作战」标题
   screen: rd_mibao
   area: [60, 333, 347, 387]
@@ -81,21 +88,17 @@ TASK_TAB_DAILY:
   click: [165, 1195, 265, 1240]
 TASK_TAB_COMMISSION:
   click: [385, 1195, 470, 1240]
-MALL_DAILY_CARD:        # 商城「每日特惠」卡片标题。卡片会增减、位置会变（11-01 插进两张万圣活动卡），按文字找，红点在标题右上
-  screen: rd_mall
-  area: [475, 697, 662, 742]
-MALL_DAILY_GIFT:        # 每日特惠左上「每日赠礼」
+MALL_DAILY_CARD:        # 商城「每日好礼」卡片标题（12 月起改名，原来叫「每日特惠」），按文字找
+  screen: mall7_list
+  area: [475, 732, 664, 777]
+MALL_DAILY_GIFT:        # 每日好礼左上「每日赠礼」
   click: [55, 335, 145, 435]
 MALL_TAB_CARD:          # 商城底部「月卡」页签
   click: [385, 1190, 470, 1245]
-JM_TAB_1:
-  click: [60, 455, 240, 500]
-JM_TAB_2:
-  click: [270, 455, 450, 500]
-JM_TAB_3:
-  click: [480, 455, 680, 500]
-SEASON_JM:              # 赛季活动「晶芒淬炼」
-  click: [60, 1005, 220, 1065]
+SEASON_PASS:            # 赛季活动「重装协议」
+  click: [315, 755, 410, 785]
+SEASON_SIGN:            # 赛季活动「前线通讯」
+  click: [550, 1062, 645, 1088]
 FRIEND_HEART:           # 好友页底部中间黄色爱心按钮
   click: [325, 1075, 395, 1140]
 FRIEND_DIALOG:          # 点爱心后弹出的「友情币获得」标题

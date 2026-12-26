@@ -26,11 +26,10 @@ DOT_MENU_TASK = (320, 615, 370, 670)        # 主菜单「任务」卡片
 DOT_MENU_MALL = (640, 615, 690, 670)        # 主菜单「商城」卡片
 DOT_MENU_FRIEND = (125, 755, 175, 805)      # 主菜单「好友」
 DOT_MENU_GIFT = (510, 890, 560, 940)        # 主菜单「馈赠」
-DOT_SEASON_JM = (200, 990, 255, 1045)       # 赛季活动「晶芒淬炼」
-DOT_JM_TABS = [(170, 435, 235, 480), (400, 435, 455, 480), (625, 435, 680, 480)]
-DOT_JM_BAR = (60, 300, 720, 370)            # 晶芒淬炼顶部积分条
+DOT_SEASON_PASS = (375, 690, 420, 735)      # 赛季活动「重装协议」
+DOT_SEASON_SIGN = (610, 990, 660, 1040)     # 赛季活动「前线通讯」
 DOT_MIBAO_TAB = (305, 1170, 350, 1215)      # 秘宝大作战「获取能量」页签
-DOT_MALL_DAILY_GIFT = (100, 330, 175, 385)  # 每日特惠左上「每日赠礼」
+DOT_MALL_DAILY_GIFT = (100, 330, 175, 385)  # 每日好礼左上「每日赠礼」
 DOT_MALL_CARD_TAB = (445, 1160, 495, 1210)  # 商城底部「月卡」页签
 DOT_PASS_GOAL_TAB = (665, 1170, 715, 1218)  # 巡礼之证底部「巡礼目标」页签
 DOT_PASS_GOALS = [(185, 1070, 230, 1115), (400, 1070, 445, 1115), (612, 1070, 660, 1115)]
@@ -40,8 +39,6 @@ DOT_TASK_COMMISSION_TAB = (450, 1170, 495, 1215)
 DOT_FRIEND_HEART = (360, 1055, 410, 1100)
 # 页签选中时变色：取页签里文字左边的一小块看平均颜色（11-01 实测）。切页签要认出变色才算切过去，
 # 没切过去就会在旧页签上领、按另一页的位置点
-JM_TAB_AREAS = [(35, 470, 70, 485), (260, 470, 295, 485), (485, 470, 520, 485)]
-JM_TAB_ON = (198, 224, 99)          # 晶芒淬炼页签选中：黄绿底（没选中蓝底 90,131,188）
 PASS_TAB_MAIN_AREA = (205, 1210, 225, 1228)
 PASS_TAB_GOAL_AREA = (475, 1210, 495, 1228)
 PASS_TAB_ON = (206, 207, 106)       # 巡礼之证底部页签选中：黄底（没选中黑底 33,32,33）
@@ -51,7 +48,7 @@ PASS_GOAL_ON = (33, 32, 33)         # 巡礼目标的日/周/本期页签选中�
 
 class DailyReward(UI):
     """
-    日常清完后统一领奖励：精彩活动（每日签到、秘宝大作战、赛季活动·晶芒淬炼）、
+    日常清完后统一领奖励：精彩活动（每日签到、秘宝大作战、赛季活动）、
     商城免费项（每日赠礼、月卡）、好友、馈赠总览、任务（日常、委托提交）。
     绝不点主菜单顶部的轮播横幅（会轮到幸运刮刮乐）和任何付费按钮。
     """
@@ -274,26 +271,36 @@ class DailyReward(UI):
         self.back_to(EVENT_CHECK)
 
     def event_season(self):
+        """
+        赛季活动：S7「末世曙光」里领「前线通讯」签到和「重装协议」（布局和商城巡礼之证一样）的免费部分。
+        每个赛季整张活动页都会换，认不出来就退回活动汇总，不影响后面的领奖（12-23 换季后整个任务连续失败）。
+        """
         if not self.open_event_card(EVENT_SEASON, SEASON_CHECK):
+            if not self.appear(EVENT_CHECK, offset=(10, 10)):
+                logger.warning('认不出赛季活动页（可能换赛季了），跳过')
+                self.back_to(EVENT_CHECK)
             return
-        if self.red_dot(DOT_SEASON_JM, screenshot=True)                 and self.ui_click(SEASON_JM, check_button=JM_CHECK, offset=(10, 10), retry_wait=3, timeout=10):
-            for tab, dot, area in zip([JM_TAB_1, JM_TAB_2, JM_TAB_3], DOT_JM_TABS, JM_TAB_AREAS):
-                if not self.red_dot(dot, screenshot=True):
-                    continue
-                # 已经选中就不点（进来默认是第 1 个）
-                self.click_until(tab, self.color_is(area, JM_TAB_ON))
-                time.sleep(1)
-                self.list_to_top(start=650, end=1150)
-                self.claim_all(JM_CHECK, region=(0, 520, 720, 1170))
-            # 顶部积分条：达到的档位上有红点，点奖励图标（领完任务积分可能刚够）
-            for _ in range(5):
-                if not self.red_dot(DOT_JM_BAR, screenshot=True):
-                    break
-                logger.info('领取积分档位奖励')
-                self.device.click(REWARD_BADGE)
-                self.close_reward_popup(JM_CHECK)
+        if self.red_dot(DOT_SEASON_SIGN, screenshot=True) and self.ui_click(
+                SEASON_SIGN, check_button=SEASON_SIGN_CHECK, offset=(10, 10), retry_wait=3, timeout=10):
+            self.season_signin()
+            self.back_to(SEASON_CHECK)
+        if self.red_dot(DOT_SEASON_PASS, screenshot=True) and self.ui_click(
+                SEASON_PASS, check_button=SEASON_PASS_CHECK, offset=(10, 10), retry_wait=3, timeout=10):
+            self.claim_pass(SEASON_PASS_CHECK)
             self.back_to(SEASON_CHECK)
         self.back_to(EVENT_CHECK)
+
+    def season_signin(self):
+        """「前线通讯」只点蓝色「领取」的当天格子；漏签的格子会跟着一起领（12-25 实测，没有扣费）"""
+        region = (50, 420, 670, 1060)
+        self.device.screenshot()
+        if not self.find(SEASON_SIGN_CLAIM, region):
+            logger.info('前线通讯没有可领的签到')
+            return
+        logger.info('领取前线通讯签到')
+        self.click_until(SEASON_SIGN_CLAIM, handle_popups=False, success=lambda: (
+            self.reward_popup() or not self.find(SEASON_SIGN_CLAIM, region)))
+        self.close_reward_popup(SEASON_SIGN_CHECK)
 
     def events(self):
         logger.hr('Event rewards', level=2)
@@ -344,7 +351,7 @@ class DailyReward(UI):
             self.device.click(MENU_MALL)
             if self.wait_any([MALL_CHECK]) is None:
                 raise GamePageUnknownError
-        # 每日特惠 → 左上「每日赠礼」
+        # 每日好礼 → 左上「每日赠礼」
         if self.open_event_card(MALL_DAILY_CARD, MALL_DAILY_CHECK):
             if self.red_dot(DOT_MALL_DAILY_GIFT, screenshot=True):
                 logger.info('领取每日赠礼')
@@ -367,6 +374,11 @@ class DailyReward(UI):
         """
         if not self.open_event_card(MALL_PASS_CARD, PASS_CHECK):
             return
+        self.claim_pass(PASS_CHECK)
+        self.back_to(MALL_CHECK)
+
+    def claim_pass(self, check):
+        """商城「巡礼之证」和赛季「重装协议」共用：先领任务经验，再领左列免费等级奖励，付费的都不点"""
         if self.red_dot(DOT_PASS_GOAL_TAB, screenshot=True):
             self.click_until(PASS_TAB_GOAL, self.color_is(PASS_TAB_GOAL_AREA, PASS_TAB_ON))
             time.sleep(1)
@@ -378,17 +390,16 @@ class DailyReward(UI):
                 self.click_until(tab, self.color_is(area, PASS_GOAL_ON))
                 time.sleep(1)
                 self.list_to_top(start=500, end=1050)
-                self.claim_all(PASS_CHECK, region=(0, 330, 720, 1070))
+                self.claim_all(check, region=(0, 330, 720, 1070))
             self.click_until(PASS_TAB_MAIN, self.color_is(PASS_TAB_MAIN_AREA, PASS_TAB_ON))
             time.sleep(1)
         # 左列可领的等级奖励带红点，点图标（点一个会把已达到的等级一起领完）
         for _ in range(5):
             if not self.red_dot(DOT_PASS_LEVEL, screenshot=True):
                 break
-            logger.info('领取巡礼之证免费等级奖励')
+            logger.info('领取免费等级奖励')
             self.device.click(REWARD_BADGE)
-            self.close_reward_popup(PASS_CHECK)
-        self.back_to(MALL_CHECK)
+            self.close_reward_popup(check)
 
     def friend(self):
         logger.hr('Friend', level=2)
@@ -448,7 +459,30 @@ class DailyReward(UI):
                 logger.info(f'主菜单 {name} 没有红点，跳过')
         self.back_home()
 
+    def after_task(self):
+        """
+        「任务」最后领，领完重装协议、巡礼之证的「完成 7 个每日任务」「完成 4 个委托任务」才达成，有红点就再领一遍
+        （12-25 实测，不补领的话每日目标过了刷新就没了）
+        """
+        logger.hr('After task', level=2)
+        self.ensure_home()
+        if self.config.DailyReward_Season and self.red_dot(DOT_HOME_EVENT, screenshot=True):
+            self.ensure_event()
+            self.event_season()
+            self.back_home()
+        if self.config.DailyReward_Mall and self.config.DailyReward_Pass \
+                and self.red_dot(DOT_HOME_MENU, screenshot=True):
+            self.open_menu()
+            if self.red_dot(DOT_MENU_MALL, screenshot=True):
+                self.device.click(MENU_MALL)
+                if self.wait_any([MALL_CHECK]) is None:
+                    raise GamePageUnknownError
+                self.mall_pass()
+                self.back_to_menu()
+            self.back_home()
+
     def run(self):
         logger.hr('Daily reward', level=1)
         self.events()
         self.menu()
+        self.after_task()

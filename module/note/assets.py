@@ -52,6 +52,8 @@ MATERIAL_COST_240 = Button(name='MATERIAL_COST_240', area=(498, 887, 562, 912), 
 MATERIAL_COST_1280 = Button(name='MATERIAL_COST_1280', area=(494, 887, 566, 912), color=(106, 104, 98), button=(494, 887, 566, 912), file='./assets/note/MATERIAL_COST_1280.png')
 MATERIAL_GOLD_CAVE = ClickArea(name='MATERIAL_GOLD_CAVE', button=(400, 170, 690, 560))
 MINE_CHECK = Button(name='MINE_CHECK', area=(20, 126, 147, 151), color=(89, 89, 88), button=(20, 126, 147, 151), file='./assets/note/MINE_CHECK.png')
+QUICK_MINE_ON = Button(name='QUICK_MINE_ON', area=(373, 1040, 457, 1071), color=(94, 95, 68), button=(373, 1040, 457, 1071), file='./assets/note/QUICK_MINE_ON.png')
+MINE_LENS = Button(name='MINE_LENS', area=(315, 862, 405, 965), color=(187, 188, 125), button=(325, 885, 395, 950), file='./assets/note/MINE_LENS.png')
 QUICK_MINE_OFF = Button(name='QUICK_MINE_OFF', area=(373, 1040, 457, 1071), color=(175, 176, 174), button=(373, 1040, 457, 1071), file='./assets/note/QUICK_MINE_OFF.png')
 MINE_BUTTON = ClickArea(name='MINE_BUTTON', button=(320, 880, 400, 955))
 NOTE_BOND = ClickArea(name='NOTE_BOND', button=(430, 140, 700, 470))

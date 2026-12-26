@@ -1,13 +1,12 @@
 import re
 import time
 
-import cv2
-
 from module.base.button import ClickArea
-from module.base.utils import crop
+from module.base.timer import Timer
 from module.exception import GamePageUnknownError
 from module.logger import logger
 from module.note.assets import *
+from module.ocr.ocr import ocr_single_line
 from module.ui.assets import BACK_ARROW
 from module.ui.page import page_material
 from module.ui.ui import UI
@@ -21,9 +20,9 @@ MINUS = [ClickArea(f'MATERIAL_MINUS_{i + 1}', (454, y - 18, 490, y + 18)) for i,
 COUNT_BUTTONS = {1: MATERIAL_COUNT_1, 4: MATERIAL_COUNT_4}
 # 已有识别素材的总价；配置的预期花费不在这里就不买
 COST_BUTTONS = {240: MATERIAL_COST_240, 1280: MATERIAL_COST_1280}
-# 黄金矿洞开采按钮下面的镐子数量；挖成一下就少 1。
-# 以前看矿石血条，10-31 血条变了但游戏只算了 9 次（矿石重新长出来时血条自己也在变）
-MINE_PICK_REGION = (370, 955, 442, 985)
+# 矿洞右上角的镐子数量，挖成一下少 1；出放大镜、矿石重新长出来时也一直显示。
+# 以前看矿石血条（10-31）、开采按钮上数字的画面变化（12-25），都会把换矿的动画误算成挖了一次
+MINE_PICK_REGION = (616, 38, 680, 70)
 
 
 class MaterialRealm(UI):
@@ -86,10 +85,15 @@ class MaterialRealm(UI):
             raise GamePageUnknownError
         return True
 
+    def pick_count(self):
+        """右上角的镐子数量，认不出返回 None"""
+        text = ocr_single_line(self.device.image, MINE_PICK_REGION).strip()
+        return int(text) if re.fullmatch(r'\d{1,6}', text) else None
+
     def mine(self, times):
         """
-        黄金矿洞开采 times 次（完成「探索 N 次素材秘境」类任务）。「快捷开采」必须是关的，不是关就不挖。
-        矿石被挖碎重新长出来的动画期间点击不生效，所以每点一下都看镐子数量有没有变化，没变就补点。
+        黄金矿洞开采 times 次（完成「探索 N 次素材秘境」类任务），次数按镐子实际少了几把算。
+        「快捷开采」开着就先关掉；矿石挖碎后按钮变成放大镜，点掉它换下一块矿，不算次数（用户 12-25）。
         """
         if times <= 0:
             return True
@@ -97,34 +101,55 @@ class MaterialRealm(UI):
         if not self.ui_click(MATERIAL_GOLD_CAVE, check_button=MINE_CHECK, offset=(10, 10), retry_wait=3, timeout=10):
             return False
         time.sleep(1)
-        self.device.screenshot()
-        if not self.appear(QUICK_MINE_OFF, offset=(10, 10), similarity=0.85):
-            logger.warning('「快捷开采」不是关闭状态，不开采')
-            self.ui_click(BACK_ARROW, check_button=PAGE_MATERIAL, offset=(10, 10), retry_wait=3)
-            return False
+        start = None
         done = 0
-        for _ in range(times * 3):
+        timer = Timer(30 + times * 6).start()
+        while not timer.reached():
+            self.device.screenshot()
+            self.device.click_record.clear()
+            if self.appear(MINE_LENS, offset=(10, 10), similarity=0.9):
+                logger.info('点掉放大镜')
+                self.device.click(MINE_LENS)
+                time.sleep(1)
+                continue
+            if self.appear(QUICK_MINE_ON, offset=(10, 10), similarity=0.85):
+                logger.info('「快捷开采」开着，先关掉')
+                self.device.click(QUICK_MINE_ON)
+                time.sleep(1)
+                continue
+            # 开关显示「关」时才是能挖的状态，其余是换矿的动画，接着等
+            count = self.pick_count() if self.appear(QUICK_MINE_OFF, offset=(10, 10), similarity=0.85) else None
+            if count is None:
+                time.sleep(0.3)
+                continue
+            if start is None:
+                start = count
+            if not 0 <= start - count <= times:
+                logger.warning(f'镐子数量认成 {count}，和开始的 {start} 对不上，重新认')
+                time.sleep(0.3)
+                continue
+            done = start - count
             if done >= times:
                 break
-            before = crop(self.device.image, MINE_PICK_REGION)
             self.device.click(MINE_BUTTON)
-            self.device.click_record.clear()
-            # 数字有时晚一点才变，最多等 3 秒
-            for _ in range(6):
-                time.sleep(0.5)
+            # 数字有时晚一点才变，最多等 3 秒；没变说明这一下没生效，回到开头重新看画面再点
+            for _ in range(10):
+                time.sleep(0.3)
                 self.device.screenshot()
-                after = crop(self.device.image, MINE_PICK_REGION)
-                if cv2.matchTemplate(after, before, cv2.TM_CCOEFF_NORMED)[0][0] < 0.95:
-                    done += 1
+                now = self.pick_count()
+                if now == count - 1:
+                    done = start - now
                     break
-            else:
-                logger.info('镐子数量没变，这一下没有生效，补点')
-        logger.info(f'开采 {done}/{times} 次')
+            if done >= times:
+                break
+        if done < times:
+            logger.warning(f'只开采了 {done}/{times} 次')
+        else:
+            logger.info(f'开采 {done}/{times} 次')
         self.ui_click(BACK_ARROW, check_button=PAGE_MATERIAL, offset=(10, 10), retry_wait=3)
         return done >= times
 
     def run(self):
         logger.hr('Material realm', level=2)
         self.buy()
-        self.mine(int(self.config.MaterialRealm_MineTimes))
-        return True
+        return self.mine(int(self.config.MaterialRealm_MineTimes))

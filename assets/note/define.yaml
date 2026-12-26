@@ -141,7 +141,14 @@ MATERIAL_GOLD_CAVE:     # 素材秘境右上「黄金矿洞」
 MINE_CHECK:             # 矿洞左上「已开采金矿」标签（不含后面的数字）
   screen: mine_gold
   area: [20, 126, 147, 151]
-QUICK_MINE_OFF:         # 「快捷开采」开关在「关」；不是关就不挖，也不去动它
+QUICK_MINE_ON:          # 「快捷开采」开关在「开」，先点成「关」再挖
+  screen: mine7_01_cave
+  area: [373, 1040, 457, 1071]
+MINE_LENS:              # 矿石挖碎后镐子按钮原位变成放大镜，点它才出下一块矿，不用镐子、不算次数
+  screen: mine7_04_lens
+  area: [315, 862, 405, 965]
+  button: [325, 885, 395, 950]
+QUICK_MINE_OFF:         # 「快捷开采」开关在「关」
   screen: mine_gold
   area: [373, 1040, 457, 1071]
 MINE_BUTTON:            # 下方镐子开采按钮，点一下用 1 把镐子
