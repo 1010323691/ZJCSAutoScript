@@ -161,6 +161,10 @@ class MapPush:
             self.tap(360, 956, wait=3)
             return True
         if self.appear('ROUND', (330, 15, 440, 60), 0.75):
+            # 打怪可以点左侧的跳过按钮直接结算（用户 12-26）
+            score, sx, sy = self.find('SKIP', (10, 880, 90, 965))
+            if score >= 0.85:
+                self.tap(sx, sy, wait=1)
             time.sleep(1.5)
             return True
         for name, text in (('ACTIVATE', '激活传送门'), ('UNLOCK', '解锁女神像'), ('OPEN', '开启战力之门')):
@@ -205,6 +209,17 @@ class MapPush:
             return True
         if self.appear('CLAIMED', (400, 1180, 640, 1255), 0.95):
             self.tap(*BACK, wait=4)
+            return True
+        # 推图中开宝箱会弹「命运大转盘」，点一次（用户 12-26；实测不扣转盘券），转完自己回地图领奖
+        if self.appear('WHEEL', (200, 100, 520, 220), 0.9):
+            if self.appear('SPIN', (200, 1060, 520, 1140), 0.9):
+                logger.info('命运大转盘，转一次')
+                self.tap(360, 1101, wait=8)
+                self.shot()
+                if self.appear('WHEEL', (200, 100, 520, 220), 0.9) and self.appear('SPIN', (200, 1060, 520, 1140), 0.9):
+                    self.stop('转盘点过一次后还停在原地，不再点')
+            else:
+                time.sleep(1.5)
             return True
         if self.appear('PUZZLE', (60, 140, 480, 230), 0.9):
             self.solve_puzzle()
@@ -305,9 +320,13 @@ class MapPush:
         time.sleep(3)
 
     def handle_blank_close(self):
-        for x, y, text, _ in ocr_lines(self.image, (100, 600, 620, 1270)):
+        for x, y, text, _ in ocr_lines(self.image, (40, 200, 620, 1270)):
             if '空白处关闭' in text:
                 self.tap(x, y, wait=1.5)
+                return True
+            if '持有数量' in text:
+                # 点到聊天框里的链接、奖励条会弹道具说明（12-26「星之愿」），点框外关掉，不点「来源」里的跳转
+                self.tap(360, 1200, wait=1.5)
                 return True
         return False
 
@@ -828,7 +847,8 @@ class MapPush:
     @staticmethod
     def tappable(x, y):
         """避开头像、小地图、挑战赛图标、公会讨伐横幅、任务条、聊天框这些会点开别的东西的地方"""
-        return 30 <= x <= 690 and 300 <= y <= 930 and not (x > 590 and y < 460) and not (x < 250 and y > 835)
+        # 右上是小地图、挑战赛图标，下面还会出现「限时礼包」（付费，到 y=560，12-26）
+        return 30 <= x <= 690 and 300 <= y <= 930 and not (x > 590 and y < 570) and not (x < 250 and y > 835)
 
     def marker(self):
         """黄点（任务追踪标记）的位置，没有返回 None。任务条上的追踪按钮是同一个图案，要遮掉"""
