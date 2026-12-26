@@ -258,7 +258,7 @@
     ['SignIn', '每日签到', '精彩活动里的每日签到', ''],
     ['Mibao', '秘宝大作战', '只领「获取能量」，不兑换封印宝藏', ''],
     ['Fate', '命运探索 1 次', '秘宝大作战的任务：去大地图探索一次', '用掉 1 枚命运果实'],
-    ['Season', '赛季活动·晶芒淬炼', '三个页签里的「领取」', ''],
+    ['Season', '赛季活动', '前线通讯签到、重装协议的任务经验和免费等级奖励', ''],
     ['Party', '惊魂派对', '惊奇日签、怪谈手册任务和基础奖励', ''],
   ];
   const REWARD_MENU = [
@@ -269,7 +269,7 @@
     ['Task', '任务·日常', '日常任务的「领取」', ''],
     ['Commission', '任务·委托提交', '有「提交」的委托都提交', '会扣材料'],
   ];
-  const SHORT = { SignIn: '签到', Mibao: '秘宝能量', Fate: '命运探索', Season: '晶芒淬炼', Party: '惊魂派对', Mall: '商城免费项', Pass: '巡礼之证', Friend: '友情币', Gift: '馈赠', Task: '日常任务', Commission: '委托提交' };
+  const SHORT = { SignIn: '签到', Mibao: '秘宝能量', Fate: '命运探索', Season: '赛季活动', Party: '惊魂派对', Mall: '商城免费项', Pass: '巡礼之证', Friend: '友情币', Gift: '馈赠', Task: '日常任务', Commission: '委托提交' };
   const ROUTE = [
     ['公会', ['GuildIdleReward', 'GuildDonate', 'GuildWar', 'GuildRaid']],
     ['商店', ['GeneralShop', 'Vault']],

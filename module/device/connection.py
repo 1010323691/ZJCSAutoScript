@@ -112,8 +112,17 @@ class Connection:
         return focus_package(self.adb_shell(FOCUS_COMMAND))
 
     def app_is_running(self):
-        """游戏是不是在前台；模拟器没响应（查询超时）也算不在，交给重启流程处理"""
+        """
+        游戏是不是在前台；模拟器没响应（查询超时）也算不在，交给重启流程处理。
+        什么都没查到多半是 adb 连接断了，先重连再查一次：常驻过夜后地址形式的设备会掉线，12-16～12-22 有 5 天 09:00
+        都因此判成「游戏没能启动」停机，其实游戏一直停在家园
+        """
         try:
-            return self.app_current() == self.package
+            current = self.app_current()
+            if not current:
+                logger.warning(f'查不到前台应用，重连 {self.serial} 再查')
+                self.reconnect()
+                current = self.app_current()
+            return current == self.package
         except subprocess.TimeoutExpired:
             return False

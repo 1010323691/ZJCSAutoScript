@@ -145,9 +145,9 @@ DailyReward:
   SignIn: {type: checkbox, value: true, name: 每日签到, help: 精彩活动 → 每日签到}
   Mibao: {type: checkbox, value: true, name: 秘宝大作战, help: 只领「获取能量」的任务能量，不做封印宝藏兑换}
   Fate: {type: checkbox, value: true, name: 秘宝大作战·命运探索, help: 「命运探索1次」没完成时，点前往到大地图点一次「探索」（消耗 1 枚命运果实）}
-  Season: {type: checkbox, value: true, name: 赛季活动·晶芒淬炼, help: 三个页签里的「领取」}
+  Season: {type: checkbox, value: true, name: 赛季活动, help: 前线通讯签到、重装协议的任务经验和左列免费等级奖励；「购买等级」和 98 元解锁不点}
   Party: {type: checkbox, value: true, name: 惊魂派对, help: 惊奇日签、怪谈手册任务和基础奖励}
-  Mall: {type: checkbox, value: true, name: 商城免费项, help: 每日特惠的「每日赠礼」和月卡每日奖励，付费按钮不点}
+  Mall: {type: checkbox, value: true, name: 商城免费项, help: 每日好礼的「每日赠礼」和月卡每日奖励，付费按钮不点}
   Pass: {type: checkbox, value: true, name: 巡礼之证, help: 「巡礼目标」任务经验和左列免费等级奖励；「购买等级」和 68 元解锁不点}
   Friend: {type: checkbox, value: true, name: 好友, help: 好友页底部的爱心按钮}
   Gift: {type: checkbox, value: true, name: 馈赠总览, help: 战力、装备强化等里程碑奖励}
