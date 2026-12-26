@@ -352,7 +352,7 @@ class MapPush:
     def big_map_areas(self):
         """大地图上没推完的区域：{名字: (探索度, 推荐战力, x, y)}，x、y 是「探索度」那行的位置"""
         lines = ocr_lines(self.image, (0, 0, 660, 1160))
-        areas = {}
+        areas, unnamed = {}, []
         for x, y, text, _ in lines:
             match = re.search(r'探索度\D*(\d+)%', text)
             if not match:
@@ -361,10 +361,11 @@ class MapPush:
             power = next((parse_power(l[2]) for l in above if parse_power(l[2])), None)
             # 挨着区域名的图标会被认成数字、字母，只留汉字
             names = [re.sub(r'[^\u4e00-\u9fff]', '', l[2]) for l in above if parse_power(l[2]) is None]
-            # 名字被白框压住认不出时，按先前认过的推荐战力认区域
-            name = next((n for n in names if len(n) >= 2), None) or self.known.get(power)
+            name = next((n for n in names if len(n) >= 2), None)
             if name:
                 areas[name] = (int(match.group(1)), power, x, y)
+            else:
+                unnamed.append((int(match.group(1)), power, x, y))
         # 白框压在字上时整页识别会漏掉「探索度」那行，按区域名的位置单独再认一次
         for x, y, text, _ in lines:
             name = re.sub(r'[^\u4e00-\u9fff]', '', text)
@@ -376,6 +377,10 @@ class MapPush:
                     power = parse_power(ocr_single_line(self.image, (x - 80, y + 22, x + 80, y + 56)))
                     areas[name] = (int(match.group(1)), power, x, y + dy)
                     break
+        # 名字被白框压住认不出时，按先前认过的推荐战力认；认出了名字的优先，战力相同的两个区域不能互相顶替
+        for info in unnamed:
+            if info[1] in self.known:
+                areas.setdefault(self.known[info[1]], info)
         return areas
 
     def view(self, zoom=True):
@@ -594,7 +599,7 @@ class MapPush:
         areas = self.big_map_areas()
         # 挨着地图边的区域移不到中间，名字会被底部、顶部的按钮挡住（吊臂工地），拖开再认
         # 四个斜角和上下左右都走到
-        for dx, dy in ((1, 0), (0, -1), (0, 2), (-2, 0), (0, -2), (1, 0), (0, 2)):
+        for dx, dy in ((1, 0), (0, -1), (0, 2), (-2, 0), (0, -1), (0, -1), (1, 0), (0, 2)):
             if name in areas:
                 break
             self.swipe(330 - dx * 115, 600 - dy * 150, 330 + dx * 115, 600 + dy * 150, duration=1200, wait=1.2)
