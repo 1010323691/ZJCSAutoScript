@@ -7,7 +7,7 @@
 
 先把游戏停在大地图里（角色站在地图上的画面），日常脚本不能同时在跑。机制和截图见知识库 05 篇「推图」。
 - 推荐战力是红字的区域不推（白、绿、橙字都推）；「回路重构」的一笔连线谜题会自动解。
-- 只走路、打怪、捡东西、激活传送门和女神像，打区域里的剧情副本（不消耗次数），不点「探索」「探索10次」（耗命运果实）、不组队、不吃料理。
+- 只走路、打怪、捡东西、激活传送门和女神像，打区域里的剧情副本（不消耗次数），打怪点跳过直接结算，推图中弹出的「命运大转盘」点一次（用户 12-26 点名的例外），不点「探索」「探索10次」（耗命运果实）、不组队、不吃料理。
 - 认不出画面、打不过、试遍了都没进展就停下，截图存到 dev_tools/screens/push_stop_*.png。
 """
 import argparse
@@ -61,6 +61,8 @@ class MapPush:
         # 进过几次副本
         self.dungeons = 0
         self.puzzles = 0
+        # 回到地图之前关了几次道具说明框
+        self.closed = 0
         # 刚解锁了女神像：人所在的区域推完了
         self.unlocked = False
         # 认过的区域：{推荐战力: 名字}
@@ -132,6 +134,7 @@ class MapPush:
         while time.time() < deadline:
             self.shot()
             if self.on_map():
+                self.closed = 0
                 now = self.position()
                 if now == last:
                     return
@@ -326,6 +329,9 @@ class MapPush:
                 return True
             if '持有数量' in text:
                 # 点到聊天框里的链接、奖励条会弹道具说明（12-26「星之愿」），点框外关掉，不点「来源」里的跳转
+                self.closed += 1
+                if self.closed > 3:
+                    self.stop('道具说明框关了 3 次还在')
                 self.tap(360, 1200, wait=1.5)
                 return True
         return False
