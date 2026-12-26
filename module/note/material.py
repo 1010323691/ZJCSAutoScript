@@ -90,13 +90,33 @@ class MaterialRealm(UI):
         text = ocr_single_line(self.device.image, MINE_PICK_REGION).strip()
         return int(text) if re.fullmatch(r'\d{1,6}', text) else None
 
+    def mine_record(self):
+        """今天（服务器日）已经挖了几次，记在 zjcs.state.json 的 MaterialRealm.Mined，失败重试时只补差的次数"""
+        record = self.config.state.setdefault('MaterialRealm', {})
+        day = self.config.next_server_update().isoformat(timespec='seconds')
+        if record.get('MineDay') != day:
+            record['MineDay'] = day
+            record['Mined'] = 0
+        return record
+
     def mine(self, times):
         """
-        黄金矿洞开采 times 次（完成「探索 N 次素材秘境」类任务），次数按镐子实际少了几把算。
+        黄金矿洞今天一共开采 times 次（完成「探索 N 次素材秘境」类任务），次数按镐子实际少了几把算。
         「快捷开采」开着就先关掉；矿石挖碎后按钮变成放大镜，点掉它换下一块矿，不算次数（用户 12-25）。
         """
+        record = self.mine_record()
+        mined = record['Mined']
+        times -= mined
         if times <= 0:
             return True
+        if mined:
+            logger.info(f'今天已经挖了 {mined} 次，再挖 {times} 次')
+
+        def save(count):
+            if record['Mined'] != mined + count:
+                record['Mined'] = mined + count
+                self.config.save_state()
+
         self.ui_ensure(page_material)
         if not self.ui_click(MATERIAL_GOLD_CAVE, check_button=MINE_CHECK, offset=(10, 10), retry_wait=3, timeout=10):
             return False
@@ -135,7 +155,11 @@ class MaterialRealm(UI):
                 time.sleep(0.3)
                 continue
             done = start - count
+            save(done)
             if done >= times:
+                break
+            if count == 0:
+                logger.warning('镐子用完了')
                 break
             self.device.click(MINE_BUTTON)
             # 数字有时晚一点才变，最多等 3 秒；没变说明这一下没生效，回到开头重新看画面再点
@@ -145,6 +169,7 @@ class MaterialRealm(UI):
                 now = self.pick_count()
                 if now == count - 1:
                     done = start - now
+                    save(done)
                     break
             if done >= times:
                 break

@@ -144,13 +144,13 @@ def stop_emulator():
 
 # ---------- 跑任务 ----------
 def running_script():
-    """已经在操作这个游戏的脚本进程号：调度进程（例如从配置界面启动的常驻进程），或手动跑的推图脚本（它不写运行状态）"""
+    """已经在操作这个游戏的脚本进程号：调度进程（例如从配置界面启动的常驻进程），或手动跑的推图、活动小游戏脚本（它们不写运行状态）"""
     from module.runtime import read_runtime
     data = read_runtime(CONFIG)
     if data.get('alive'):
         return data.get('pid')
     out = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True).stdout
-    match = re.search(r'^\s*(\d+) \S*python\S* -m dev_tools\.map_push\b', out, re.M | re.I)
+    match = re.search(r'^\s*(\d+) \S*python\S* -m dev_tools\.(?:map_push|minigames)\b', out, re.M | re.I)
     return int(match.group(1)) if match else None
 
 
