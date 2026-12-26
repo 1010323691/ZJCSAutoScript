@@ -104,7 +104,9 @@ class MapPush:
 
     def stop(self, reason):
         name = time.strftime('push_stop_%m%d_%H%M%S.png')
-        save_image(self.shot(), os.path.join(ROOT, 'dev_tools', 'screens', name))
+        # 不用 shot()：断线时它自己会调到这里
+        self.device.stuck_record_clear()
+        save_image(self.device.screenshot(), os.path.join(ROOT, 'dev_tools', 'screens', name))
         raise PushStop(f'{reason}（截图 {name}）')
 
     # ---------- 画面 ----------
@@ -159,10 +161,12 @@ class MapPush:
         if self.appear('ROUND', (330, 15, 440, 60), 0.75):
             time.sleep(1.5)
             return True
-        # 「开启」是战力之门（铁幕宝库门口），战力够就能开，不收东西（12-26）
         for name, text in (('ACTIVATE', '激活传送门'), ('UNLOCK', '解锁女神像'), ('OPEN', '开启战力之门')):
             score, x, y = self.find(name, (200, 700, 520, 1100))
             if score >= 0.95:
+                # 战力之门（铁幕宝库门口）写着「战力达到 6.02 亿」，够了就能开，不收东西（12-26）；别的「开启」可能要交道具，不点
+                if name == 'OPEN' and not any('战力达到' in line[2] for line in ocr_lines(self.image, (40, 500, 680, y))):
+                    self.stop('有「开启」按钮，但不是战力之门')
                 logger.info(text)
                 self.unlocked = self.unlocked or name == 'UNLOCK'
                 self.tap(x, y, wait=3)
@@ -599,12 +603,12 @@ class MapPush:
         r, g, b = (self.image[y - 12:y + 12, x - 70:x + 70, i].astype(int) for i in range(3))
         return ((r > 170) & (g < 100) & (b < 110)).sum() > 60
 
-    def check_power(self, name, need, red=None):
-        """red：大地图上是不是红字；主线模式没看大地图，不传，按战力数字比"""
+    def check_power(self, name, need, red):
+        """red：大地图上是不是红字"""
         self.ensure_map()
         power = self.own_power()
         logger.info(f'{name} 推荐战力 {need and need / 1e8} 亿，自身 {power and power / 1e8} 亿')
-        if red or (red is None and need and (not power or power < need)):
+        if red:
             raise PushStop(f'{name} 推荐战力比自身高太多，跳过')
 
     def push_area(self, name, limit=80):
@@ -864,8 +868,11 @@ class MapPush:
             self.stop('主线任务不是「探索某区域」')
         name = quest[0]
         logger.hr(f'推图 {name}（主线）', level=1)
-        need = parse_power(ocr_single_line(self.image, (15, 948, 180, 978)))
-        self.check_power(name, need)
+        info = self.locate(name)
+        red = info is not None and self.too_strong(*info[2:])
+        self.close_big_map()
+        if info:
+            self.check_power(name, info[1], red)
         tried, near = {}, {}
         self.enter(name)
         stuck, last, missing = 0, None, 0
@@ -947,25 +954,27 @@ class MapPush:
 
     def unlock_statue(self, name):
         """探索度满了，女神像在大地图上是金色图标。按住移过去再点它，弹窗里点「解锁」（免费）"""
-        info = self.locate(name)
-        if info is None:
-            # 已经解锁过
-            self.close_big_map()
-            return
-        mask = self.region_mask(*info[2:])
-        gold = self.badges(mask) or [d for d in self.dots(mask, [info[2:]]) if d[0] == '宝箱']
-        if not gold:
-            self.close_big_map()
-            self.stop(f'{name} 探索度满了，但大地图上没找到女神像')
-        for _, x, y in sorted(gold, key=lambda d: abs(d[1] - 360) + abs(d[2] - 640)):
-            self.tap(*self.aim(x, y), wait=0.5)
+        tried = set()
+        for _ in range(5):
+            info = self.locate(name)
+            if info is None:
+                # 已经解锁过
+                self.close_big_map()
+                return
+            origin = info[2:]
+            mask = self.region_mask(*origin)
+            gold = self.badges(mask) or [d for d in self.dots(mask, [origin]) if d[0] == '宝箱']
+            gold = [d for d in gold if self.key(d, origin) not in tried]
+            if not gold:
+                break
+            target = min(gold, key=lambda d: abs(d[1] - 360) + abs(d[2] - 640))
+            tried.add(self.key(target, origin))
+            self.tap(*self.aim(*target[1:]), wait=0.5)
             self.settle()
             if self.unlocked:
                 return
-            self.open_big_map()
-            if name not in self.big_map_areas():
-                break
-        self.close_big_map()
+        self.ensure_map()
+        self.stop(f'{name} 探索度满了，但女神像没找到或者点了没解锁')
 
     def show_areas(self):
         self.open_big_map(zoom=False)

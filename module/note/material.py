@@ -123,8 +123,14 @@ class MaterialRealm(UI):
                 time.sleep(0.3)
                 continue
             if start is None:
+                # 起点认错了后面全对不上，隔一会儿再认一次，两次一样才用
+                time.sleep(0.5)
+                self.device.screenshot()
+                if self.pick_count() != count:
+                    continue
                 start = count
-            if not 0 <= start - count <= times:
+            # 卡顿时补点的一下可能和上一下都生效，多挖一两次也算挖满
+            if not 0 <= start - count <= times + 3:
                 logger.warning(f'镐子数量认成 {count}，和开始的 {start} 对不上，重新认')
                 time.sleep(0.3)
                 continue
