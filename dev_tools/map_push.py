@@ -24,6 +24,8 @@ import numpy as np
 from module.base.utils import save_image
 from module.config.config import ZjcsConfig
 from module.device.device import Device
+from module.exception import (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError,
+                              RequestHumanTakeover)
 from module.handler.login import LoginHandler
 from module.logger import ROOT, logger
 from module.ocr.ocr import ocr_lines, ocr_single_line
@@ -31,6 +33,7 @@ from module.runtime import read_runtime
 from module.ui.page import page_home
 
 CENTER = (360, 640)
+GAME_ERRORS = (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, RequestHumanTakeover)
 # 不推的区域（按名字开头认，「禁」会认成「票」）：超频要塞是解谜关卡用户自己打；两处要能量电池道具；巡防禁区门口是要供奉道具的石像解谜
 SKIP_AREAS = ('超频要塞', '外环货', '轮爪', '巡防')
 # 一次最多推多久，超过就不再开新区域
@@ -380,6 +383,16 @@ class MapPush:
             self.settle(60)
 
     # ---------- 大地图 ----------
+    def finish_quest(self):
+        """上次推满了还没收尾：先解锁女神像再领奖，领了任务就不知道是哪个区域了"""
+        if not self.appear('GIFT', GIFT_AREA, 0.8):
+            return
+        quest = self.quest()
+        if quest:
+            self.unlock_statue(quest[0])
+            self.ensure_map()
+        self.claim_quest()
+
     def open_big_map(self, zoom=True):
         for _ in range(3):
             self.ensure_map()
@@ -684,11 +697,11 @@ class MapPush:
         """推一个区域，不需要任务追踪：开大地图找到它、从入口走进去，之后看着小地图走"""
         logger.hr(f'推图 {name}', level=1)
         checked, tried, last = False, {}, None
-        near, statue = {}, False
+        near, statue = {}, None
         for step in range(limit):
             if self.unlocked:
                 self.ensure_map()
-                self.unlocked, statue = False, True
+                self.unlocked, statue = False, step
                 if self.where()[0] == name:
                     logger.info(f'{name} 已推完')
                     return True
@@ -701,7 +714,8 @@ class MapPush:
                 info = self.locate(name)
             except PushStop:
                 # 人站在区域边上解锁的神像（12-27 机壳堆地）：推完的区域没有探索度那行，也不一定认得出是亮的
-                if not statue:
+                # 只放过刚解锁后的几步，早先解锁的（可能是别的区域的神像）不算
+                if statue is None or step - statue > 3:
                     raise
                 info = None
                 self.shot()
@@ -933,13 +947,7 @@ class MapPush:
     def push_quest(self, limit=100):
         """推主线任务要求的区域，跟着黄点走，推完激活女神像、领任务奖励"""
         self.ensure_map()
-        if self.appear('GIFT', GIFT_AREA, 0.8):
-            # 上次推满了还没收尾：先解锁女神像，领了任务就不知道是哪个区域了
-            quest = self.quest()
-            if quest:
-                self.unlock_statue(quest[0])
-                self.ensure_map()
-            self.claim_quest()
+        self.finish_quest()
         self.shot()
         quest = self.quest()
         if quest is None and self.lock_marker():
@@ -1119,8 +1127,16 @@ class MapPush:
 
     def push_all(self):
         """一个个推，直到只剩红字、跳过名单和这次推不动的区域"""
-        deadline = time.time() + ALL_TIMEOUT
         done, failed = [], {}
+        try:
+            self._push_areas(done, failed)
+        except (PushStop, *GAME_ERRORS) as e:
+            # 重启登录失败、扫图认不出画面等：剩下的不推了，已经推完的照常记下
+            logger.error(f'推图中断: {type(e).__name__} {e}')
+        logger.info(f'推图结束，推完: {"、".join(done) or "无"}；推不动: {"、".join(failed) or "无"}')
+
+    def _push_areas(self, done, failed):
+        deadline = time.time() + ALL_TIMEOUT
         self.goto_map()
         while time.time() < deadline:
             areas = self.scan_areas()
@@ -1130,15 +1146,22 @@ class MapPush:
                     if not red and n not in failed and n not in done and not n.startswith(SKIP_AREAS)
                     # 带「亿」「万」的是把推荐战力那行认成了名字
                     and not re.search('[亿万]', n)
-                    # 名字只认出一半（「机修坞」→「修坞」）的不重复推
-                    and not any(n != other and n in other for other in areas)]
+                    # 名字只认出一半（「机修坞」→「修坞」）的不重复推。战力不同的是两个区域（「诺瓦十」和「诺瓦十一」）
+                    and not any(n != other and n in other and areas[n][1] in (None, areas[other][1])
+                                for other in areas)]
             if not todo:
                 break
             # 主线任务要求的区域先推：整块没进过时大地图上没有点可走，只能跟着任务追踪走，推完也才解锁别的。
             # 其余推荐战力低的先推，没写战力的放最后
             self.ensure_map()
             # 上一个区域的主线奖励没领的话任务条还停在它上面，下一个主线区域就认不出
-            self.claim_quest()
+            try:
+                self.finish_quest()
+            except PushStop as e:
+                # 神像点不上也要领奖，不然认不出下一个主线区域
+                logger.warning(f'主线区域没收好尾: {e}')
+                self.ensure_map()
+                self.claim_quest()
             quest = self.quest()
             main = quest[0] if quest and quest[0] in todo else None
             name = main or min(todo, key=lambda n: areas[n][1] or float('inf'))
@@ -1150,13 +1173,12 @@ class MapPush:
                 else:
                     self.push_area(name, limit=150)
                 done.append(name)
-            except PushStop as e:
+            except (PushStop, *GAME_ERRORS) as e:
                 logger.warning(f'{name} 推不动: {e}')
                 failed[name] = str(e)
                 self.recover()
         else:
             logger.warning(f'超过 {ALL_TIMEOUT // 60} 分钟，剩下的下次再推')
-        logger.info(f'推图结束，推完: {"、".join(done) or "无"}；推不动: {"、".join(failed) or "无"}')
 
     def show_areas(self):
         self.open_big_map(zoom=False)
