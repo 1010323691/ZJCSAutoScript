@@ -80,10 +80,16 @@ class LoginHandler(UI):
         from module.fenek.assets import (FENEK_CHECK, HUILU_CHECK, LEAVE_CONFIRM, LEAVE_CONFIRM_OK, PUZZLE_EXIT,
                                          PUZZLE_EXIT_ONLY, PUZZLE_SUCCESS, SHIBAN_SCENE, SHIBEI_CROWN, SOKO_WALL,
                                          YINFU_STATUE, YUANSU_CHECK)
-        from module.reward.assets import EVENT_CHECK
+        from module.reward.assets import EVENT_CHECK, MAP_EXPLORE
         if self.appear(PUZZLE_SUCCESS, offset=(10, 10), interval=3):
             # 最后一关的成功页只有居中的「退出」
             self.device.click(PUZZLE_EXIT_ONLY if self.appear(PUZZLE_EXIT_ONLY, offset=(10, 10)) else PUZZLE_EXIT)
+            return True
+        # 12-27 命运探索去过大地图后任务出错，重启游戏直接停在大地图（右下「探索」），按返回回家园
+        if self.appear(MAP_EXPLORE, offset=(10, 10)):
+            if self.appear_interval_ready(BACK_ARROW, interval=3):
+                logger.info('重启后回到了大地图，按左下返回')
+                self.device.click(BACK_ARROW)
             return True
         if self.appear(LEAVE_CONFIRM, offset=(20, 20), interval=3):
             self.device.click(LEAVE_CONFIRM_OK)

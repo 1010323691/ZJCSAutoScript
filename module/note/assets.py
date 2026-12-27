@@ -57,7 +57,7 @@ MINE_LENS = Button(name='MINE_LENS', area=(315, 862, 405, 965), color=(187, 188,
 QUICK_MINE_OFF = Button(name='QUICK_MINE_OFF', area=(373, 1040, 457, 1071), color=(175, 176, 174), button=(373, 1040, 457, 1071), file='./assets/note/QUICK_MINE_OFF.png')
 MINE_BUTTON = ClickArea(name='MINE_BUTTON', button=(320, 880, 400, 955))
 NOTE_BOND = ClickArea(name='NOTE_BOND', button=(430, 140, 700, 470))
-PAGE_BOND = Button(name='PAGE_BOND', area=(80, 37, 205, 68), color=(59, 67, 63), button=(80, 37, 205, 68), file='./assets/note/PAGE_BOND.png')
+PAGE_BOND = Button(name='PAGE_BOND', area=(196, 1202, 298, 1236), color=(164, 166, 86), button=(196, 1202, 298, 1236), file='./assets/note/PAGE_BOND.png')
 BOND_RED_BADGE = Button(name='BOND_RED_BADGE', area=(177, 192, 193, 206), color=(225, 119, 118), button=(117, 222, 147, 252), file='./assets/note/BOND_RED_BADGE.png')
 BOND_BLUE_BADGE = Button(name='BOND_BLUE_BADGE', area=(249, 183, 265, 197), color=(105, 174, 210), button=(189, 213, 219, 243), file='./assets/note/BOND_BLUE_BADGE.png')
 BOND_REFRESH = Button(name='BOND_REFRESH', area=(528, 32, 710, 72), color=(89, 90, 88), button=(528, 32, 710, 72), file='./assets/note/BOND_REFRESH.png')
