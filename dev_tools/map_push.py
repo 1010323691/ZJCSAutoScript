@@ -1,11 +1,13 @@
 """
-自动推大地图：清怪、拿物资、激活传送门和女神像，把一个区域的探索度推到 100%。由人手动运行，不接入日常调度。
+自动推大地图：清怪、拿物资、激活传送门和女神像，把一个区域的探索度推到 100%。
+不接入调度和配置界面。
 
     .venv/bin/python -m dev_tools.map_push                 # 推当前主线任务要求的区域（写一二三四的大图）
     .venv/bin/python -m dev_tools.map_push 荒置车坪        # 推指定区域（要和当前所在国度相同、在大地图上看得到）
     .venv/bin/python -m dev_tools.map_push --list          # 只列出大地图上没推完的区域，不操作角色
+    .venv/bin/python -m dev_tools.map_push --all           # 能推的区域一个个推，直到只剩红字、要解锁道具或解谜的
 
-先把游戏停在大地图里（角色站在地图上的画面），日常脚本不能同时在跑。机制和截图见知识库 05 篇「推图」。
+除 --all 外要先把游戏停在大地图里（角色站在地图上的画面），--all 从家园或大地图开始都行。日常脚本不能同时在跑。机制和截图见知识库 05 篇「推图」。
 - 推荐战力是红字的区域不推（白、绿、橙字都推）；「回路重构」的一笔连线谜题会自动解。
 - 只走路、打怪、捡东西、激活传送门和女神像，打区域里的剧情副本（不消耗次数），打怪点跳过直接结算，推图中弹出的「命运大转盘」点一次（用户 12-26 点名的例外），不点「探索」「探索10次」（耗命运果实）、不组队、不吃料理。
 - 认不出画面、打不过、试遍了都没进展就停下，截图存到 dev_tools/screens/push_stop_*.png。
@@ -22,11 +24,17 @@ import numpy as np
 from module.base.utils import save_image
 from module.config.config import ZjcsConfig
 from module.device.device import Device
+from module.handler.login import LoginHandler
 from module.logger import ROOT, logger
 from module.ocr.ocr import ocr_lines, ocr_single_line
 from module.runtime import read_runtime
+from module.ui.page import page_home
 
 CENTER = (360, 640)
+# 不推的区域（按名字开头认，「禁」会认成「票」）：超频要塞是解谜关卡用户自己打；两处要能量电池道具；巡防禁区门口是要供奉道具的石像解谜
+SKIP_AREAS = ('超频要塞', '外环货', '轮爪', '巡防')
+# 一次最多推多久，超过就不再开新区域
+ALL_TIMEOUT = 90 * 60
 BACK = (74, 1218)
 MINIMAP = (616, 176)
 # 大地图放到最大后，白框（当前画面，7.2 格宽）宽 215 像素，一格约 30 像素
@@ -54,6 +62,7 @@ def parse_power(text):
 
 class MapPush:
     def __init__(self, config):
+        self.config = config
         self.device = Device(config)
         self.image = None
         # 这一步里有没有出现剧情对话
@@ -121,7 +130,8 @@ class MapPush:
         return self.appear('MAP', (620, 985, 705, 1055), 0.8) or self.appear('MAP2', (535, 990, 600, 1052), 0.9)
 
     def on_big_map(self):
-        return self.appear('BIGMAP', (545, 220, 712, 262), 0.8)
+        # 右上图例的放大镜；超频要塞的黄光照上去会认不出（12-27，0.79），再看缩放条的「−」
+        return self.appear('BIGMAP', (545, 220, 712, 262), 0.8) or self.appear('BIGMAP2', (660, 1090, 710, 1140), 0.9)
 
     def position(self):
         """小地图下面的「区域名(x,y)」"""
@@ -327,6 +337,11 @@ class MapPush:
 
     def handle_blank_close(self):
         for x, y, text, _ in ocr_lines(self.image, (40, 200, 620, 1270)):
+            if '礼包消失' in text:
+                # 付费礼包弹窗（12-27「晋级成长礼包」），点最下面的空白处关掉，里面的按钮一个都不能点
+                logger.info('关掉付费礼包弹窗')
+                self.tap(360, 1200, wait=1.5)
+                return True
             if '空白处关闭' in text:
                 self.tap(x, y, wait=1.5)
                 return True
@@ -356,7 +371,10 @@ class MapPush:
 
     def claim_quest(self):
         """主线任务完成后任务条右边是礼物图标，点了直接领奖并接下一个任务"""
-        if self.appear('GIFT', GIFT_AREA, 0.8):
+        # 领完接到的下一个任务可能早就做完了（先推过那个区域），接着领
+        for _ in range(8):
+            if not self.appear('GIFT', GIFT_AREA, 0.8):
+                return
             logger.info('领取主线任务奖励')
             self.tap(*self.find('GIFT', GIFT_AREA)[1:], wait=2.5)
             self.settle(60)
@@ -409,6 +427,13 @@ class MapPush:
         for info in unnamed:
             if info[1] in self.known:
                 areas.setdefault(self.known[info[1]], info)
+        # 个别字认错（「防空旧垒」→「防空口垒」，12-27）：推荐战力和认过的一样、名字只差一个字，当同一个区域。
+        # 只看名字会把「诺瓦八」「诺瓦九」混在一起
+        for name in list(areas):
+            same = self.known.get(areas[name][1])
+            if same and same != name and same not in areas and len(same) == len(name) \
+                    and sum(a != b for a, b in zip(same, name)) == 1:
+                areas[same] = areas.pop(name)
         return areas
 
     def view(self, zoom=True):
@@ -659,11 +684,11 @@ class MapPush:
         """推一个区域，不需要任务追踪：开大地图找到它、从入口走进去，之后看着小地图走"""
         logger.hr(f'推图 {name}', level=1)
         checked, tried, last = False, {}, None
-        near = {}
+        near, statue = {}, False
         for step in range(limit):
             if self.unlocked:
                 self.ensure_map()
-                self.unlocked = False
+                self.unlocked, statue = False, True
                 if self.where()[0] == name:
                     logger.info(f'{name} 已推完')
                     return True
@@ -672,9 +697,20 @@ class MapPush:
                 self.ensure_map()
                 if self.near_step(name, near):
                     continue
-            info = self.locate(name)
+            try:
+                info = self.locate(name)
+            except PushStop:
+                # 人站在区域边上解锁的神像（12-27 机壳堆地）：推完的区域没有探索度那行，也不一定认得出是亮的
+                if not statue:
+                    raise
+                info = None
+                self.shot()
+                if self.on_big_map():
+                    self.tap(*BACK, wait=1.2)
+            else:
+                if info is None:
+                    self.close_big_map()
             if info is None:
-                self.close_big_map()
                 logger.info(f'{name} 已推完')
                 return True
             progress, need, x, y = info
@@ -856,8 +892,8 @@ class MapPush:
     @staticmethod
     def tappable(x, y):
         """避开头像、小地图、挑战赛图标、公会讨伐横幅、任务条、聊天框这些会点开别的东西的地方"""
-        # 右上是小地图、挑战赛图标，下面还会出现「限时礼包」（付费，到 y=560，12-26）
-        return 30 <= x <= 690 and 300 <= y <= 930 and not (x > 590 and y < 570) and not (x < 250 and y > 835)
+        # 右上是小地图、挑战赛图标，下面还会出现「限时礼包」（付费）。多一个「混沌侵袭」时礼包图标被挤到 y=690（12-27）
+        return 30 <= x <= 690 and 300 <= y <= 930 and not (x > 590 and y < 700) and not (x < 250 and y > 835)
 
     def marker(self):
         """黄点（任务追踪标记）的位置，没有返回 None。任务条上的追踪按钮是同一个图案，要遮掉"""
@@ -1024,6 +1060,104 @@ class MapPush:
         self.ensure_map()
         self.stop(f'{name} 探索度满了，但女神像没找到或者点了没解锁')
 
+    # ---------- 全部推一遍 ----------
+    def goto_map(self):
+        """从家园进大地图：底部「世界」→ 中间的当前星球。已经在大地图里就什么都不做"""
+        self.shot()
+        ui = LoginHandler(self.config, self.device)
+        ui.device.screenshot()
+        # 家园右下角也是这个背包按钮，不能只看 on_map
+        if self.on_map() and not ui.ui_page_appear(page_home):
+            return
+        ui.ui_ensure(page_home)
+        # 刚回到家园时点击可能被吞掉（12-27 点到了每日签到），确认进了星图再点星球
+        for _ in range(3):
+            self.tap(640, 1230, wait=5)
+            self.shot()
+            if self.appear('WORLD', (560, 1220, 720, 1280), 0.9):
+                self.tap(370, 620, wait=7)
+                self.ensure_map()
+                return
+        self.stop('进不了世界星图')
+
+    def scan_areas(self):
+        """缩到最小，拖着整张大地图扫一遍。返回 {区域名: (探索度, 推荐战力, 是不是红字)}"""
+        self.ensure_map()
+        own = self.own_power()
+        self.open_big_map(zoom=False)
+
+        def pan(dx, dy):
+            # dx、dy 是地图内容移动的方向
+            self.swipe(360 - dx // 2, 620 - dy // 2, 360 + dx // 2, 620 + dy // 2, duration=900, wait=0.8)
+
+        for _ in range(5):
+            pan(450, 600)
+        found = {}
+        for row in range(5):
+            last = None
+            for _ in range(6):
+                self.shot()
+                for name, (progress, power, x, y) in self.big_map_areas().items():
+                    # 白框压住字时会把红字认成不红（12-27 辐热工区）：有一次认成红字就算红字，
+                    # 推荐战力高出自身两成以上的也算（实测橙字最高 1.1 倍，红字最低 1.27 倍）
+                    red = bool(self.too_strong(x, y)) or bool(own and power and power > own * 1.2)
+                    old = found.get(name)
+                    found[name] = (progress, power or (old and old[1]), red or bool(old and old[2]))
+                # 拖不动了（到边了）换下一行
+                if last is not None and np.abs(self.image[200:1000].astype(int) - last).mean() < 2:
+                    break
+                last = self.image[200:1000].astype(int)
+                pan(-450 if row % 2 == 0 else 450, 0)
+            pan(0, -500)
+        self.close_big_map()
+        return found
+
+    def recover(self):
+        """推图停在认不出的画面时，重启游戏回到大地图"""
+        LoginHandler(self.config, self.device).app_restart()
+        self.goto_map()
+
+    def push_all(self):
+        """一个个推，直到只剩红字、跳过名单和这次推不动的区域"""
+        deadline = time.time() + ALL_TIMEOUT
+        done, failed = [], {}
+        self.goto_map()
+        while time.time() < deadline:
+            areas = self.scan_areas()
+            logger.info('没推完的区域: ' + ', '.join(
+                f'{n}({p}%{"，红字" if red else ""})' for n, (p, _, red) in areas.items()))
+            todo = [n for n, (_, _, red) in areas.items()
+                    if not red and n not in failed and n not in done and not n.startswith(SKIP_AREAS)
+                    # 带「亿」「万」的是把推荐战力那行认成了名字
+                    and not re.search('[亿万]', n)
+                    # 名字只认出一半（「机修坞」→「修坞」）的不重复推
+                    and not any(n != other and n in other for other in areas)]
+            if not todo:
+                break
+            # 主线任务要求的区域先推：整块没进过时大地图上没有点可走，只能跟着任务追踪走，推完也才解锁别的。
+            # 其余推荐战力低的先推，没写战力的放最后
+            self.ensure_map()
+            # 上一个区域的主线奖励没领的话任务条还停在它上面，下一个主线区域就认不出
+            self.claim_quest()
+            quest = self.quest()
+            main = quest[0] if quest and quest[0] in todo else None
+            name = main or min(todo, key=lambda n: areas[n][1] or float('inf'))
+            self.dungeons = self.puzzles = self.closed = 0
+            self.spun = self.unlocked = False
+            try:
+                if main:
+                    self.push_quest(limit=150)
+                else:
+                    self.push_area(name, limit=150)
+                done.append(name)
+            except PushStop as e:
+                logger.warning(f'{name} 推不动: {e}')
+                failed[name] = str(e)
+                self.recover()
+        else:
+            logger.warning(f'超过 {ALL_TIMEOUT // 60} 分钟，剩下的下次再推')
+        logger.info(f'推图结束，推完: {"、".join(done) or "无"}；推不动: {"、".join(failed) or "无"}')
+
     def show_areas(self):
         self.open_big_map(zoom=False)
         for name, (progress, power, _, _) in self.big_map_areas().items():
@@ -1035,6 +1169,7 @@ def main():
     parser = argparse.ArgumentParser(description='自动推大地图')
     parser.add_argument('area', nargs='?', help='区域名，不写就推当前主线任务要求的区域')
     parser.add_argument('--list', action='store_true', help='只列出没推完的区域')
+    parser.add_argument('--all', action='store_true', help='能推的区域全部推一遍')
     parser.add_argument('--config', default='zjcs')
     args = parser.parse_args()
     if read_runtime(args.config).get('alive'):
@@ -1042,7 +1177,9 @@ def main():
         return 1
     push = MapPush(ZjcsConfig(args.config))
     try:
-        if args.list:
+        if args.all:
+            push.push_all()
+        elif args.list:
             push.show_areas()
         elif args.area:
             push.push_area(args.area)
