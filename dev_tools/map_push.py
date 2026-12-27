@@ -15,6 +15,7 @@
 import argparse
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -25,7 +26,7 @@ from module.base.utils import save_image
 from module.config.config import ZjcsConfig
 from module.device.device import Device
 from module.exception import (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError,
-                              RequestHumanTakeover)
+                              RequestHumanTakeover, ScriptError)
 from module.handler.login import LoginHandler
 from module.logger import ROOT, logger
 from module.ocr.ocr import ocr_lines, ocr_single_line
@@ -33,7 +34,8 @@ from module.runtime import read_runtime
 from module.ui.page import page_home
 
 CENTER = (360, 640)
-GAME_ERRORS = (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, RequestHumanTakeover)
+GAME_ERRORS = (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError, RequestHumanTakeover,
+               ScriptError, subprocess.TimeoutExpired)  # 后两个是模拟器卡住、关掉时截图和点击抛的
 # 不推的区域（按名字开头认，「禁」会认成「票」）：超频要塞是解谜关卡用户自己打；两处要能量电池道具；巡防禁区门口是要供奉道具的石像解谜
 SKIP_AREAS = ('超频要塞', '外环货', '轮爪', '巡防')
 # 一次最多推多久，超过就不再开新区域
@@ -1154,6 +1156,8 @@ class MapPush:
             # 主线任务要求的区域先推：整块没进过时大地图上没有点可走，只能跟着任务追踪走，推完也才解锁别的。
             # 其余推荐战力低的先推，没写战力的放最后
             self.ensure_map()
+            self.dungeons = self.puzzles = self.closed = 0
+            self.spun = self.unlocked = False
             # 上一个区域的主线奖励没领的话任务条还停在它上面，下一个主线区域就认不出
             try:
                 self.finish_quest()
@@ -1165,8 +1169,7 @@ class MapPush:
             quest = self.quest()
             main = quest[0] if quest and quest[0] in todo else None
             name = main or min(todo, key=lambda n: areas[n][1] or float('inf'))
-            self.dungeons = self.puzzles = self.closed = 0
-            self.spun = self.unlocked = False
+            self.unlocked = False
             try:
                 if main:
                     self.push_quest(limit=150)
