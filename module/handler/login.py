@@ -3,7 +3,7 @@ import time
 
 from module.base.timer import Timer
 from module.exception import GameNotRunningError, RequestHumanTakeover
-from module.handler.assets import ANNOUNCE_CHECK, LOGIN_CHECK
+from module.handler.assets import ANNOUNCE_CHECK, LOGIN_CHECK, MAP_BAG
 from module.logger import logger
 from module.ui.assets import BACK_ARROW
 from module.ui.page import page_home
@@ -85,8 +85,9 @@ class LoginHandler(UI):
             # 最后一关的成功页只有居中的「退出」
             self.device.click(PUZZLE_EXIT_ONLY if self.appear(PUZZLE_EXIT_ONLY, offset=(10, 10)) else PUZZLE_EXIT)
             return True
-        # 12-27 命运探索去过大地图后任务出错，重启游戏直接停在大地图（右下「探索」），按返回回家园
-        if self.appear(MAP_EXPLORE, offset=(10, 10)):
+        # 12-27 命运探索、推图后重启游戏直接停在大地图，按返回回家园。剧情地图没有「探索」按钮，认背包按钮和左下返回
+        if self.appear(MAP_EXPLORE, offset=(10, 10)) \
+                or self.appear(MAP_BAG, offset=(10, 10)) and self.appear(BACK_ARROW, offset=(20, 20)):
             if self.appear_interval_ready(BACK_ARROW, interval=3):
                 logger.info('重启后回到了大地图，按左下返回')
                 self.device.click(BACK_ARROW)

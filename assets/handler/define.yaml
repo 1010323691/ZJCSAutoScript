@@ -6,3 +6,6 @@ LOGIN_CHECK:            # 标题页底部「✦ 点击任意处开始游戏 ✦�
 ANNOUNCE_CHECK:         # 登录后自动弹出的公告，标题「公告」
   screen: login_11
   area: [325, 75, 395, 112]
+MAP_BAG:                # 地图画面右下的背包按钮（家园也有，要和左下返回一起看）
+  screen: login_map_bag
+  area: [640, 998, 688, 1042]
