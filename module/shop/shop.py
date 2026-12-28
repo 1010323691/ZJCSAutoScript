@@ -29,7 +29,7 @@ class ShopUI(HomeScene):
         return self.appear(TEAM_INVITE, offset=(20, 20)) or self.appear(TEAM_INVITE_2, offset=(20, 40))
 
     def wait_invite_gone(self, timeout=30):
-        """组队邀请会挡住推车招牌（10-30 实测）。是别的玩家发来的，什么都不点，等它自己消失"""
+        """组队邀请会挡住推车招牌（10-30 实测）。是别的玩家发来的，截图时已经点了「拒绝」（Device.refuse_invite）；认不出「拒绝」的那种等它自己消失"""
         if not self.team_invite():
             return
         logger.info('有组队邀请挡着，等它消失')

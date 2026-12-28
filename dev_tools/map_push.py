@@ -100,6 +100,7 @@ class MapPush:
         self.stop('游戏一直连不上')
 
     def tap(self, x, y, wait=1.0):
+        self.device.clear_invite((x, y, x, y))
         self.device.adb_shell(f'input tap {int(x)} {int(y)}')
         time.sleep(wait)
 
@@ -109,6 +110,7 @@ class MapPush:
 
     def hold(self, x, y, wait=1.2):
         """大地图上按得太短不认，要按住约 180 毫秒"""
+        self.device.clear_invite((x, y, x, y))
         self.swipe(x, y, x + 1, y + 1, duration=180, wait=wait)
 
     def find(self, name, area=(0, 0, 720, 1280)):

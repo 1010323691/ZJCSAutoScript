@@ -8,8 +8,15 @@ from module.base.utils import save_image
 from module.device.control import Control
 from module.device.screenshot import Screenshot
 from module.exception import GameNotRunningError, GameStuckError, GameTooManyClickError, ScriptError
+from module.handler.assets import INVITE_REFUSE, TEAM_FLAG
 from module.logger import LOG_DIR, logger
-from module.ui.assets import GIFT_POPUP_CLOSE, GIFT_POPUP_FOOTER, GIFT_POPUP_TIMER
+from module.shop.assets import TEAM_INVITE, TEAM_INVITE_2
+from module.ui.assets import BACK_ARROW, GIFT_POPUP_CLOSE, GIFT_POPUP_FOOTER, GIFT_POPUP_TIMER
+
+# 组队邀请横幅只出现在屏幕左下这一片；在这里找「拒绝」
+INVITE_SEARCH = (200, 600, 460, 1150)
+# 队员头像下面的小旗只在最左边，上下位置随人数变
+TEAM_SEARCH = (20, 180, 110, 800)
 
 
 class Device(Screenshot, Control):
@@ -37,7 +44,92 @@ class Device(Screenshot, Control):
             super().click(GIFT_POPUP_CLOSE)
             time.sleep(1.5)
             image = super().screenshot()
+        image = self.refuse_invite(image)
+        if TEAM_FLAG.match_region(image, TEAM_SEARCH, similarity=0.8) > 0.8:
+            image = self.leave_team()
+        else:
+            self.leave_failed = 0
         return image
+
+    # ---------- 组队 ----------
+    leave_failed = 0
+
+    def leave_team(self):
+        """
+        进了别人的队伍会被队长带着走，任务全乱。退队方法（用户 12-28）：按左下返回，再点「确定」，退队回城。
+        12-28 挖矿的点击落在邀请横幅的「同意」上进过一次队。
+        """
+        from module.ocr.ocr import ocr_lines
+        if self.leave_failed >= 3:
+            # 重启游戏能脱离队伍（12-28），交给出错处理去重启
+            logger.warning('在别人的队伍里，退不出来，重启游戏')
+            self.leave_failed = 0
+            raise GameStuckError
+        logger.warning('进了别人的队伍，按左下返回退队')
+        self.save_team_screenshot('in')
+        Control.click(self, BACK_ARROW)
+        time.sleep(1.5)
+        image = Screenshot.screenshot(self)
+        ok = [(x, y) for x, y, text, _ in ocr_lines(image, (0, 300, 720, 1100)) if text == '确定']
+        if ok:
+            self.save_team_screenshot('confirm')
+            self.adb_shell(f'input tap {ok[0][0]} {ok[0][1]}')
+            time.sleep(5)
+        else:
+            logger.warning('按了返回没看到「确定」')
+        self.leave_failed += 1
+        self.stuck_record_clear()
+        return Screenshot.screenshot(self)
+
+    def save_team_screenshot(self, name):
+        """退队过程的截图，留给知识库当依据"""
+        os.makedirs(os.path.join(LOG_DIR, 'team'), exist_ok=True)
+        save_image(self.image, os.path.join(LOG_DIR, 'team', f'{datetime.datetime.now():%m%d_%H%M%S}_{name}.png'))
+
+    # ---------- 组队邀请 ----------
+    @staticmethod
+    def invite_area(image):
+        """别人发来的组队邀请横幅占的范围，没有返回 None。「同意」「查看」点了就进队，整条横幅都不能点"""
+        for found, button in (
+                (lambda: INVITE_REFUSE.match_region(image, INVITE_SEARCH, similarity=0.8) > 0.8, INVITE_REFUSE),
+                (lambda: TEAM_INVITE.match(image, offset=(20, 20)), TEAM_INVITE),
+                (lambda: TEAM_INVITE_2.match(image, offset=(20, 40)), TEAM_INVITE_2)):
+            if found():
+                y = (button.button[1] + button.button[3]) // 2
+                return 0, y - 85, 480, y + 60
+        return None
+
+    def refuse_invite(self, image):
+        """认出邀请横幅就点「拒绝」（用户 12-28）。返回点过之后的新截图；没有横幅原样返回"""
+        for _ in range(3):
+            if not INVITE_REFUSE.match_region(image, INVITE_SEARCH, similarity=0.8) > 0.8:
+                break
+            logger.info('拒绝组队邀请')
+            # 只点认出来的「拒绝」按钮中间，右边的「同意」「查看」隔着约 30 像素
+            x1, y1, x2, y2 = INVITE_REFUSE.button
+            self.adb_shell(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
+            time.sleep(1)
+            image = Screenshot.screenshot(self)
+        return image
+
+    def clear_invite(self, rect, timeout=60):
+        """
+        要点的地方 rect (x1, y1, x2, y2) 可能被组队邀请横幅盖住时，先截一张新图看；有横幅就点「拒绝」，
+        横幅没走之前不点 rect。
+        """
+        x1, y1, x2, y2 = rect
+        if x1 > 480 or y2 < 550 or y1 > 1200:
+            return
+        timer = Timer(timeout).start()
+        while 1:
+            banner = self.invite_area(self.refuse_invite(Screenshot.screenshot(self)))
+            if banner is None or x1 > banner[2] or y2 < banner[1] or y1 > banner[3]:
+                return
+            if timer.reached():
+                logger.warning(f'组队邀请 {timeout} 秒还没关掉')
+                raise GameStuckError
+            self.stuck_record_clear()
+            time.sleep(2)
 
     @staticmethod
     def gift_popup_appear(image):
@@ -72,6 +164,7 @@ class Device(Screenshot, Control):
 
     def click(self, button):
         self.click_record_check()
+        self.clear_invite(button.button)
         super().click(button)
         self.click_record.append(str(button))
         self.stuck_record_clear()
