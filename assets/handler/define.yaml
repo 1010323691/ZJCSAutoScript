@@ -9,3 +9,9 @@ ANNOUNCE_CHECK:         # 登录后自动弹出的公告，标题「公告」
 MAP_BAG:                # 地图画面右下的背包按钮（家园也有，要和左下返回一起看）
   screen: login_map_bag
   area: [640, 998, 688, 1042]
+INVITE_REFUSE:          # 别人发来的组队邀请横幅上的「拒绝」（两种邀请都有）。右边的「同意」「查看」绝对不能点
+  screen: team_invite
+  area: [280, 902, 332, 948]
+TEAM_FLAG:              # 在队伍里时左侧队员头像下面的小旗（位置随人数上下移）
+  screen: team_in
+  area: [42, 398, 82, 434]
