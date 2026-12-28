@@ -7,8 +7,7 @@ from module.base.timer import Timer
 from module.base.utils import save_image
 from module.device.control import Control
 from module.device.screenshot import Screenshot
-from module.exception import (GameNotRunningError, GameStuckError, GameTooManyClickError, RequestHumanTakeover,
-                              ScriptError)
+from module.exception import GameNotRunningError, GameStuckError, GameTooManyClickError, ScriptError
 from module.handler.assets import INVITE_REFUSE, TEAM_FLAG
 from module.logger import LOG_DIR, logger
 from module.shop.assets import TEAM_INVITE, TEAM_INVITE_2
@@ -62,8 +61,10 @@ class Device(Screenshot, Control):
         """
         from module.ocr.ocr import ocr_lines
         if self.leave_failed >= 3:
-            logger.critical('在别人的队伍里，退不出来')
-            raise RequestHumanTakeover
+            # 重启游戏能脱离队伍（12-28），交给出错处理去重启
+            logger.warning('在别人的队伍里，退不出来，重启游戏')
+            self.leave_failed = 0
+            raise GameStuckError
         logger.warning('进了别人的队伍，按左下返回退队')
         self.save_team_screenshot('in')
         Control.click(self, BACK_ARROW)
