@@ -235,7 +235,8 @@ class Arena(UI):
             self.clear_popups()
             # 结算过（含周一）的这一天冲排名，记下来，中断重试后接着冲
             # 周几按服务器日算（8:00 刷新），刷新前的周一凌晨还没结算
-            server_day = self.config.next_server_update() - datetime.timedelta(days=1)
+            server_tz = datetime.timezone(datetime.timedelta(hours=float(self.config.Scheduler_ServerTimezone)))
+            server_day = (self.config.next_server_update() - datetime.timedelta(days=1)).astimezone(server_tz)
             if self.settled or server_day.weekday() == RESET_WEEKDAY:
                 record['PushDay'] = self.push_day()
                 self.config.save_state()

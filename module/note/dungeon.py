@@ -13,7 +13,7 @@ from module.ui.page import page_dungeon, page_dungeon_detail, page_home
 # 底部难度页签从左到右。页签数随副本不同（1-02 实测：2、4、5 个），按文字现找
 DIFFICULTIES = ('普通', '困难', '噩梦', '炼狱', '深渊')
 TAB_BAR = (150, 1190, 705, 1248)
-# 爬难度时同一难度连续这么多场没打出 S 就停下（不领奖不耗次数，没有上限会一直打下去）
+# 爬难度时同一难度连续这么多场没打出 S，就把它当最高难度，按平时规则领奖（用户 1-02：多刷几场再领 A）
 CLIMB_LIMIT = 15
 
 
@@ -27,6 +27,8 @@ class DailyDungeon(MatchActivity):
     climbed = None
     climbed_times = 0
     climb_miss = 0
+    # 推不上去、不再往上爬的难度
+    stuck = None
 
     @property
     def accept_a(self):
@@ -78,7 +80,7 @@ class DailyDungeon(MatchActivity):
             time.sleep(1)
             self.device.screenshot()
             if not self.appear(DUNGEON_LOCKED, offset=(20, 10)):
-                self.climbing = i + 1 < len(tabs) and tabs[i + 1][2]
+                self.climbing = i + 1 < len(tabs) and tabs[i + 1][2] and name != self.stuck
                 self.config.state.setdefault('DailyDungeon', {})['Climbing'] = self.climbing
                 self.config.save_state()
                 logger.info(f'能打的最高难度：{name}' + ('，下一难度带锁，打出 S 不领、退出解锁' if self.climbing else ''))
@@ -209,6 +211,7 @@ class DailyDungeon(MatchActivity):
             if self.climbing and self.appear(DUNGEON_RATING_S, offset=(20, 20)):
                 logger.info('S 评级，还没到最高难度，不领奖，退出解锁下一难度')
                 self.climbed_times += 1
+                self.climb_miss = 0
             else:
                 self.climb_miss += 1
                 logger.info('还没到最高难度或不知道打的哪个难度，不领奖，返回')
@@ -265,7 +268,7 @@ class DailyDungeon(MatchActivity):
         logger.hr('Daily dungeon', level=2)
         self.device.screenshot()
         self.climbing = self.config.state.get('DailyDungeon', {}).get('Climbing')
-        self.climbed, self.climbed_times, self.climb_miss = None, 0, 0
+        self.climbed, self.climbed_times, self.climb_miss, self.stuck = None, 0, 0, None
         if self.in_match_or_battle():
             # 上次中断时还在战斗或结算页（匹配制，中途退出会坑队友），先把这一场处理完
             logger.info('正在战斗或结算中，先处理完这一场')
@@ -287,12 +290,18 @@ class DailyDungeon(MatchActivity):
             if self.climbing:
                 if name != self.climbed:
                     self.climbed, self.climbed_times, self.climb_miss = name, 0, 0
-                elif self.climbed_times >= 2 or self.climb_miss >= CLIMB_LIMIT:
+                elif self.climbed_times >= 2:
                     # 重试也一样，不算失败，跑完提醒手动处理
-                    self.config.remind(f'日常副本推难度停在{name}（打出 {self.climbed_times} 次 S、'
-                                       f'{self.climb_miss} 场没打出 S），没有领奖，要你手动看一下')
+                    self.config.remind(f'日常副本{name}打出 2 次 S，下一难度还带锁，没有领奖，要你手动看一下')
                     return True
-            elif buy:
+                elif self.climb_miss >= CLIMB_LIMIT:
+                    logger.warning(f'{name} 连续 {self.climb_miss} 场没打出 S，推不上去，当最高难度领奖')
+                    self.stuck, self.climbing = name, False
+                    self.config.state.setdefault('DailyDungeon', {})['Climbing'] = False
+                    self.config.save_state()
+                    # 这些场次算进降级 A 的计数
+                    self.miss = max(self.miss, self.climb_miss)
+            if self.climbing is False and buy:
                 # 推到最高难度才买次数
                 buy = False
                 self.buy_extra()
