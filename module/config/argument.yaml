@@ -72,6 +72,7 @@ DailyDungeon:
   _menu: 笔记
   Enable: {type: checkbox, value: false, name: 启用}
   BuyExtra: {type: checkbox, value: true, name: 购买额外次数, help: 每天限购 2 次，共 250 晨星（100 + 150），买满后每天打 4 次}
+  STries: {type: number, value: 2, name: 降级 A 前刷 S 的场数, help: 连续这么多场没打出 S 后，A 评级也领奖，之后这一轮都接受 A；0 表示一开始就接受 A，填很大就是只领 S}
 
 BondAdventure:
   _name: 羁绊冒险
@@ -89,7 +90,7 @@ Arena:
   _menu: 笔记
   Enable: {type: checkbox, value: false, name: 启用}
   BuyTickets: {type: number, value: 3, name: 购买挑战票张数}
-  Challenges: {type: number, value: 3, name: 挑战次数, help: 每次都挑战选择对手里的最后一个（扫荡，直接出结果）}
+  Challenges: {type: number, value: 3, name: 挑战次数, help: 每次都挑战选择对手里的最后一个（扫荡，直接出结果）。周一结算后改为用手上的券冲排名，不买券}
 
 MaterialRealm:
   _name: 素材秘境

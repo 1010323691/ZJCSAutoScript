@@ -210,18 +210,22 @@ class DailyReward(UI):
             raise GamePageUnknownError
 
     def event_signin(self):
-        if not self.open_event_card(EVENT_SIGNIN, SIGNIN_CHECK):
-            return
-        self.device.screenshot()
-        if self.find(SIGNIN_CLAIM, (30, 240, 690, 1150), similarity=0.8):
-            logger.info('领取每日签到')
-            # 「领取」小标签还在、也没弹奖励，说明这一下没点上
-            self.click_until(SIGNIN_CLAIM, handle_popups=False, success=lambda: (
-                self.reward_popup() or not self.find(SIGNIN_CLAIM, (30, 240, 690, 1150), similarity=0.8)))
-            self.close_reward_popup(SIGNIN_CHECK)
-        else:
-            logger.info('今天已经签到过')
-        self.back_to(EVENT_CHECK)
+        self.close_signin = False
+        try:
+            if not self.open_event_card(EVENT_SIGNIN, SIGNIN_CHECK):
+                return
+            self.device.screenshot()
+            if self.find(SIGNIN_CLAIM, (30, 240, 690, 1150), similarity=0.8):
+                logger.info('领取每日签到')
+                # 「领取」小标签还在、也没弹奖励，说明这一下没点上
+                self.click_until(SIGNIN_CLAIM, handle_popups=False, success=lambda: (
+                    self.reward_popup() or not self.find(SIGNIN_CLAIM, (30, 240, 690, 1150), similarity=0.8)))
+                self.close_reward_popup(SIGNIN_CHECK)
+            else:
+                logger.info('今天已经签到过')
+            self.back_to(EVENT_CHECK)
+        finally:
+            self.close_signin = True
 
     def fate_explore(self):
         """

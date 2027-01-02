@@ -7,6 +7,10 @@ MERCHANT_BOARD_DAY:     # 同一块招牌（白天，场景有昼夜循环）。
   screen: home_day_cart
   area: [385, 845, 495, 880]
   button: [395, 765, 475, 815]
+MERCHANT_BOARD_RIGHT:   # 招牌右半（「1」右边的丝带和车轮上沿）。下雪装扮时招牌左半常被站着不走的角色挡住（12-31 杂货连续失败），
+  screen: home_snow_cart  # 只取右半：被挡的画面 0.99，没有推车的画面最高 0.67
+  area: [400, 838, 500, 890]
+  button: [385, 760, 465, 815]
 TEAM_INVITE:            # 家园底部弹出的「挑战赛组队邀请」（拒绝 / 查看），会挡住推车招牌。只等它消失，不点
   screen: home_team_invite
   area: [95, 912, 235, 938]

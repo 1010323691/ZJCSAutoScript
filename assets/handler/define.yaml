@@ -3,6 +3,27 @@ LOGIN_CHECK:            # 标题页底部「✦ 点击任意处开始游戏 ✦�
   screen: login_10
   area: [201, 1041, 518, 1070]
   button: [150, 1000, 450, 1080]
+LOGIN_CHECK2:           # 12-29 超电磁炮联动版标题页，同一行字大一号
+  screen: login_title_1229
+  area: [205, 1046, 530, 1078]
+  button: [150, 1000, 450, 1080]
+INJURED:                # 打输后「角色重伤无法行动」确认框；button 是「返回家园」。右边「一键治疗」吃料理，不能点
+  screen: injured_1229
+  area: [143, 706, 566, 736]
+  button: [130, 798, 325, 834]
+SIGNIN_CHECK:           # 登录后晚弹的「每日签到」（打开即自动签到），按左下返回关掉
+  screen: signin_1229
+  area: [66, 134, 278, 182]
+QUEST_INFO:             # 点到主线任务条弹出的任务详情（底部按钮「取消定位」，不点它）；button 是弹窗下面的空白处
+  screen: quest_info_1229
+  area: [246, 882, 474, 934]
+  button: [320, 1180, 400, 1220]
+PUZZLE_HELP:            # 解谜机关的 NPC 对话「帮我解谜！」要花黄金甲虫，不点；button 是下面的「离开」
+  screen: puzzle_help_1229
+  area: [306, 886, 416, 916]
+  button: [150, 966, 560, 1000]
+MAP_BACK_EDGE:          # 地图上左下返回键被提示气泡挡住时，点它露在气泡上面的那条边（气泡不点）
+  click: [76, 1184, 96, 1192]
 ANNOUNCE_CHECK:         # 登录后自动弹出的公告，标题「公告」
   screen: login_11
   area: [325, 75, 395, 112]

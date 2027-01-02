@@ -27,9 +27,11 @@ from module.config.config import ZjcsConfig
 from module.device.device import Device
 from module.exception import (GameNotRunningError, GamePageUnknownError, GameStuckError, GameTooManyClickError,
                               RequestHumanTakeover, ScriptError)
+from module.handler.assets import INJURED, PUZZLE_HELP, QUEST_INFO, SIGNIN_CHECK
 from module.handler.login import LoginHandler
 from module.logger import ROOT, logger
 from module.ocr.ocr import ocr_lines, ocr_single_line
+from module.reward.assets import EVENT_CHECK
 from module.runtime import read_runtime
 from module.ui.page import page_home
 
@@ -86,6 +88,7 @@ class MapPush:
         # 自己名字的模板；世界坐标 (0, 0) 那格在画面上的位置（镜头不动时不变）
         self.player = None
         self.camera = None
+        self.seen = None
 
     # ---------- 基本操作 ----------
     def shot(self):
@@ -176,6 +179,20 @@ class MapPush:
         self.stop('等了太久没回到地图')
 
     def handle_popup(self):
+        if INJURED.match(self.image, offset=(20, 20)):
+            self.device.click(INJURED)
+            time.sleep(5)
+            self.stop('打输了，角色重伤（只点返回家园，不吃料理治疗）')
+        if PUZZLE_HELP.match(self.image, offset=(20, 40)):
+            logger.info('解谜机关要花黄金甲虫，点「离开」')
+            self.device.click(PUZZLE_HELP)
+            time.sleep(1.5)
+            return True
+        if QUEST_INFO.match(self.image, offset=(20, 30)):
+            logger.info('关掉任务详情')
+            self.device.click(QUEST_INFO)
+            time.sleep(1.5)
+            return True
         if self.on_big_map():
             self.tap(*BACK, wait=1.5)
             return True
@@ -200,7 +217,7 @@ class MapPush:
                 self.unlocked = self.unlocked or name == 'UNLOCK'
                 self.tap(x, y, wait=3)
                 return True
-        if self.appear('PROFILE', (60, 930, 660, 1100), 0.9):
+        if self.appear('PROFILE', (60, 930, 660, 1150), 0.9):
             # 点到自己脚下会打开角色信息，点外面关掉。里面的「料理」「一键治疗」不能点
             self.tap(360, 1200, wait=1.2)
             return True
@@ -252,8 +269,14 @@ class MapPush:
         if len(options):
             self.tap(360, 500 + int(options.min()) + 16, wait=0.8)
             return True
-        panel = self.image[1170:1200, 200:520]
-        if panel.mean() > 200 and panel.std() < 15:
+        # 台词有三行时最后一行伸进 y 1170～1200（1-1 天成大人），再看它下面那条
+        panels = self.image[1170:1200, 200:520], self.image[1195:1228, 200:520]
+        if any(panel.mean() > 200 and panel.std() < 15 for panel in panels):
+            if '转职' in ocr_single_line(self.image, (30, 30, 200, 80)):
+                # 走地图时撞上转职界面（1-1 超频要塞旁），底部也是浅色的，不能当剧情点；只按返回，什么都不选
+                logger.warning('进了转职界面，直接返回')
+                self.tap(*BACK, wait=2)
+                return True
             self.story = True
             self.tap(360, 1150, wait=0.5)
             return True
@@ -343,7 +366,13 @@ class MapPush:
         time.sleep(3)
 
     def handle_blank_close(self):
-        for x, y, text, _ in ocr_lines(self.image, (40, 200, 620, 1270)):
+        lines = ocr_lines(self.image, (40, 200, 620, 1270))
+        if any('掉落预览' in line[2] for line in lines):
+            # 走到「歼灭协议」这类石碑上弹的挑战框（1-1 沉降廊道，推荐 13.4 亿），点框外关掉，不点「挑战」
+            logger.info('关掉挑战框')
+            self.tap(360, 1200, wait=1.5)
+            return True
+        for x, y, text, _ in lines:
             if '礼包消失' in text:
                 # 付费礼包弹窗（12-27「晋级成长礼包」），点最下面的空白处关掉，里面的按钮一个都不能点
                 logger.info('关掉付费礼包弹窗')
@@ -633,17 +662,19 @@ class MapPush:
         areas = self.big_map_areas()
         if name in areas:
             return areas[name]
-        # 缩到最小找，画面外的区域拖着大地图绕一圈找（左、下、右、右、上、上、左、左）
+        # 缩到最小找，画面外的区域拖着大地图绕两圈找
         self.close_big_map()
         self.open_big_map(zoom=False)
-        for dx, dy in ((0, 0), (1, 0), (0, -1), (-1, 0), (-1, 0), (0, 1), (0, 1), (1, 0), (1, 0)):
-            if dx or dy:
-                self.swipe(330 - dx * 200, 700 - dy * 200, 330 + dx * 200, 700 + dy * 200, duration=1000, wait=1.2)
-                self.shot()
+        # 绕着角色拖两圈够不到远处的区域（险桥据点、失控炉区，1-1），和扫图一样整张按行扫
+        for _ in self.sweep():
             areas = self.big_map_areas()
             if name in areas:
                 break
-            for x, y, text, _ in ocr_lines(self.image, (0, 0, 720, 1160)):
+            lines = ocr_lines(self.image, (0, 0, 720, 1160))
+            for x, y, text, _ in lines:
+                # 名字下面还写着「探索度」的没解锁女神像，整块亮着也不算推完（诺瓦十五，1-1）
+                if any('探索' in t and abs(tx - x) < 90 and 0 < ty - y < 100 for tx, ty, t, _ in lines):
+                    continue
                 # 推完的区域整块是亮的（地面 93、墙 75），没推完的最亮 56 左右；光是没认出探索度不能当推完
                 if name in text and np.median(self.image[y + 14:y + 45, max(0, x - 60):x + 60].max(axis=2)) > 64:
                     return None
@@ -702,6 +733,8 @@ class MapPush:
         logger.hr(f'推图 {name}', level=1)
         checked, tried, last = False, {}, None
         near, statue = {}, None
+        # 镜头位置是上一个区域算的，认不出自己名字时沿用它会往反方向拖（装甲防线，1-1）
+        self.camera = None
         for step in range(limit):
             if self.unlocked:
                 self.ensure_map()
@@ -755,9 +788,16 @@ class MapPush:
             match = re.match(r'([\u4e00-\u9fff]+)(\d{2,3}),(\d{2,3})$', self.position()) \
                 or re.match(r'([\u4e00-\u9fff]+)(\d{3})(\d{2})$', self.position())
             if match:
-                return match.group(1), int(match.group(2)), int(match.group(3))
+                area, x, y = match.group(1), int(match.group(2)), int(match.group(3))
+                last, self.seen = self.seen, (area, x, y)
+                # 坐标会漏认一位（「92,110」认成「92,10」），同一区域里一步跳出 30 格的不信
+                if last is None or last[0] != area or max(abs(x - last[1]), abs(y - last[2])) <= 30:
+                    return area, x, y
+                self.seen = last
             time.sleep(0.4)
             self.shot()
+        # 连着认不出：可能真的传送走了，下一次认到什么算什么
+        self.seen = None
         return None, 0, 0
 
     def update_camera(self, x, y):
@@ -961,7 +1001,12 @@ class MapPush:
             self.stop('主线任务不是「探索某区域」')
         name = quest[0]
         logger.hr(f'推图 {name}（主线）', level=1)
-        info = self.locate(name)
+        # 整块没进过的主线区域大地图上可能定位不到（12-29 诺瓦十），照样跟着任务追踪走
+        try:
+            info = self.locate(name)
+        except PushStop as e:
+            logger.warning(f'{e}，改跟任务追踪走')
+            info = None
         red = info is not None and self.too_strong(*info[2:])
         self.close_big_map()
         if info:
@@ -1052,6 +1097,8 @@ class MapPush:
             info = self.locate(name)
             if info is None:
                 # 已经解锁过
+                if not tried:
+                    logger.warning(f'{name} 大地图上没有探索度那行，按已解锁处理')
                 self.close_big_map()
                 return
             # 神像可能在画面外，和找点一样往四周拖着看
@@ -1081,6 +1128,7 @@ class MapPush:
         # 家园右下角也是这个背包按钮，不能只看 on_map
         if self.on_map() and not ui.ui_page_appear(page_home):
             return
+        self.clear_home_popups()
         ui.ui_ensure(page_home)
         # 刚回到家园时点击可能被吞掉（12-27 点到了每日签到），确认进了星图再点星球
         for _ in range(3):
@@ -1092,11 +1140,19 @@ class MapPush:
                 return
         self.stop('进不了世界星图')
 
-    def scan_areas(self):
-        """缩到最小，拖着整张大地图扫一遍。返回 {区域名: (探索度, 推荐战力, 是不是红字)}"""
-        self.ensure_map()
-        own = self.own_power()
-        self.open_big_map(zoom=False)
+    def clear_home_popups(self, quiet=6):
+        """登录、断线重连后家园上会晚几秒弹「每日签到」「活动汇总」，连着 quiet 秒没有弹窗才算清干净"""
+        last, deadline = time.time(), time.time() + 60
+        while time.time() - last < quiet and time.time() < deadline:
+            self.shot()
+            if SIGNIN_CHECK.match(self.image, offset=(20, 20)) or EVENT_CHECK.match(self.image, offset=(10, 10)):
+                self.tap(*BACK, wait=2)
+                last = time.time()
+                continue
+            time.sleep(1)
+
+    def sweep(self):
+        """缩到最小的大地图从左上角起按行拖到右下角，每到一处截一张图"""
 
         def pan(dx, dy):
             # dx、dy 是地图内容移动的方向
@@ -1104,23 +1160,32 @@ class MapPush:
 
         for _ in range(5):
             pan(450, 600)
-        found = {}
         for row in range(5):
             last = None
             for _ in range(6):
                 self.shot()
-                for name, (progress, power, x, y) in self.big_map_areas().items():
-                    # 白框压住字时会把红字认成不红（12-27 辐热工区）：有一次认成红字就算红字，
-                    # 推荐战力高出自身两成以上的也算（实测橙字最高 1.1 倍，红字最低 1.27 倍）
-                    red = bool(self.too_strong(x, y)) or bool(own and power and power > own * 1.2)
-                    old = found.get(name)
-                    found[name] = (progress, power or (old and old[1]), red or bool(old and old[2]))
+                yield
                 # 拖不动了（到边了）换下一行
                 if last is not None and np.abs(self.image[200:1000].astype(int) - last).mean() < 2:
                     break
                 last = self.image[200:1000].astype(int)
                 pan(-450 if row % 2 == 0 else 450, 0)
             pan(0, -500)
+
+    def scan_areas(self):
+        """缩到最小，拖着整张大地图扫一遍。返回 {区域名: (探索度, 推荐战力, 是不是红字)}"""
+        self.ensure_map()
+        own = self.own_power()
+        self.open_big_map(zoom=False)
+
+        found = {}
+        for _ in self.sweep():
+            for name, (progress, power, x, y) in self.big_map_areas().items():
+                # 白框压住字时会把红字认成不红（12-27 辐热工区）：有一次认成红字就算红字，
+                # 推荐战力高出自身两成以上的也算（实测橙字最高 1.1 倍，红字最低 1.27 倍）
+                red = bool(self.too_strong(x, y)) or bool(own and power and power > own * 1.2)
+                old = found.get(name)
+                found[name] = (progress, power or (old and old[1]), red or bool(old and old[2]))
         self.close_big_map()
         return found
 
