@@ -16,6 +16,9 @@ REWARD_OFFSET = (20, 60)
 
 
 class UI(ModuleBase):
+    # 领取奖励自己进「每日签到」时关掉，免得被当成晚弹的签到页按返回关掉
+    close_signin = True
+
     def ui_page_appear(self, page, offset=(10, 10)):
         return self.appear(page.check_button, offset=offset)
 
@@ -218,8 +221,15 @@ class UI(ModuleBase):
                 return False
 
     def ui_additional(self):
-        """处理会挡住页面的通用弹窗（奖励弹窗、战斗结算页），处理了返回 True"""
-        from module.ui.assets import BATTLE_RESULT_CLOSE, GET_REWARD_CHECK
+        """处理会挡住页面的通用弹窗（奖励弹窗、战斗结算页、公告），处理了返回 True"""
+        from module.handler.assets import ANNOUNCE_CHECK, SIGNIN_CHECK
+        from module.ui.assets import BACK_ARROW, BATTLE_RESULT_CLOSE, GET_REWARD_CHECK
+        # 公告有时登录到家园之后才弹出来（12-29），点外面关不掉，按左下返回
+        if (self.appear(ANNOUNCE_CHECK, offset=(20, 20))
+            or self.close_signin and self.appear(SIGNIN_CHECK, offset=(20, 20))) \
+                and self.appear(BACK_ARROW, offset=(20, 20), interval=3):
+            self.device.click(BACK_ARROW)
+            return True
         if self.appear(GET_REWARD_CHECK, offset=REWARD_OFFSET, interval=2):
             self.device.click(GET_REWARD_CHECK)
             return True

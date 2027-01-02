@@ -40,12 +40,36 @@ ARENA_CHALLENGE_DIALOG: # 「排位挑战」确认框标题
 ARENA_CHALLENGE_CONFIRM: # 确认框里「挑战（消耗 1 张券）」，扫荡战斗，直接出结算页
   click: [250, 878, 470, 924]
 
+# 每周结算和冲排名（12-29）
+ARENA_SETTLE:           # 「竞技场结算」弹窗标题；button 是下面的「开启挑战」（点了自动领上期排名奖励）
+  screen: arena_w02_settle
+  area: [236, 456, 484, 506]
+  button: [250, 852, 470, 890]
+ARENA_SEASON:           # 结算后的「赛季限定」奖励说明标题；button 是弹窗下面的空白处
+  screen: arena_w04_list
+  area: [218, 225, 502, 260]
+  button: [320, 1195, 400, 1240]
+ARENA_REFRESH:          # 「选择对手」右边的刷新（免费，每天 5 次）
+  click: [674, 525, 702, 553]
+ARENA_SKIP:             # 实打战斗左侧的跳过按钮，点了直接出结算页
+  click: [32, 906, 64, 938]
+ARENA_FIGHT_1:          # 4 个对手卡片下面的红色交叉剑，左起
+  click: [73, 868, 123, 918]
+ARENA_FIGHT_2:
+  click: [248, 868, 298, 918]
+ARENA_FIGHT_3:
+  click: [422, 868, 472, 918]
+ARENA_FIGHT_4:
+  click: [598, 868, 648, 918]
+
 # 日常副本
 NOTE_DUNGEON:           # 笔记页「日常副本」卡片
   click: [80, 220, 340, 420]
 PAGE_DUNGEON:           # 副本列表页标题旁的「每日领奖次数」
   screen: dungeon
   area: [190, 40, 300, 60]
+DUNGEON_CARD_1:         # 进列表时屏幕上的第 1 张（最上面）
+  click: [60, 150, 660, 430]
 DUNGEON_CARD_2:         # 进列表时屏幕上的第 2 张（中间）。列表从上到下很长，进来停在最底部
   click: [60, 500, 660, 780]
 DUNGEON_CARD_3:         # 进列表时屏幕上的第 3 张（列表最底下那张）
@@ -56,14 +80,9 @@ DUNGEON_CARD_3_LOCKED:  # 最底下那张（最后一章）没解锁时盖着的
 PAGE_DUNGEON_DETAIL:    # 副本详情页图片左下「评级区间」
   screen: dungeon_card
   area: [40, 719, 106, 742]
-DUNGEON_TAB_NORMAL:     # 底部难度页签：普通 / 困难 / 噩梦 / 炼狱
-  click: [190, 1195, 260, 1245]
-DUNGEON_TAB_HARD:
-  click: [325, 1195, 395, 1245]
-DUNGEON_TAB_NIGHTMARE:
-  click: [460, 1195, 530, 1245]
-DUNGEON_TAB_HELL:
-  click: [575, 1195, 650, 1245]
+DUNGEON_TAB_LOCK:       # 难度页签文字右上的锁：前一难度还没打出 S，点不开（位置随页签数变，现找）
+  screen: dungeon_new_tab
+  area: [384, 1191, 403, 1212]
 DUNGEON_LOCKED:         # 难度未解锁时底部灰条「解锁条件未达成」
   screen: dungeon_hell
   area: [268, 1084, 450, 1107]
@@ -78,6 +97,9 @@ DUNGEON_RESULT:         # 副本结算页「掉落奖励」
   area: [32, 864, 140, 896]
 DUNGEON_RATING_S:       # 结算页顶部评级字母 S（评级只有 S/A/B/C/D，详情页的「极佳S」也是 S）
   screen: dungeon_result_s
+  area: [325, 195, 395, 300]
+DUNGEON_RATING_A:       # 结算页顶部评级字母 A（S 连续没打出来时降级领奖用）
+  screen: dungeon_nonS_01_now
   area: [325, 195, 395, 300]
 DUNGEON_CLAIM:          # 结算页右下黄色「领取奖励」（领过变成灰色「已领取」）
   screen: dungeon_result_s

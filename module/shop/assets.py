@@ -3,6 +3,7 @@ from module.base.button import Button, ClickArea
 
 MERCHANT_BOARD = Button(name='MERCHANT_BOARD', area=(225, 838, 385, 890), color=(140, 117, 100), button=(280, 760, 360, 815), file='./assets/shop/MERCHANT_BOARD.png')
 MERCHANT_BOARD_DAY = Button(name='MERCHANT_BOARD_DAY', area=(385, 845, 495, 880), color=(195, 174, 167), button=(395, 765, 475, 815), file='./assets/shop/MERCHANT_BOARD_DAY.png')
+MERCHANT_BOARD_RIGHT = Button(name='MERCHANT_BOARD_RIGHT', area=(400, 838, 500, 890), color=(136, 115, 99), button=(385, 760, 465, 815), file='./assets/shop/MERCHANT_BOARD_RIGHT.png')
 TEAM_INVITE = Button(name='TEAM_INVITE', area=(95, 912, 235, 938), color=(168, 171, 166), button=(95, 912, 235, 938), file='./assets/shop/TEAM_INVITE.png')
 TEAM_INVITE_2 = Button(name='TEAM_INVITE_2', area=(93, 903, 182, 926), color=(169, 169, 168), button=(93, 903, 182, 926), file='./assets/shop/TEAM_INVITE_2.png')
 PAGE_SHOP = Button(name='PAGE_SHOP', area=(41, 37, 101, 65), color=(131, 131, 130), button=(41, 37, 101, 65), file='./assets/shop/PAGE_SHOP.png')

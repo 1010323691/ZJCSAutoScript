@@ -8,6 +8,7 @@
     .venv/bin/python dev_tools/daily_run.py install     # 装成系统定时任务，每天 12:00（本机时间）
     .venv/bin/python dev_tools/daily_run.py uninstall   # 去掉定时任务
 
+推大地图（push_maps，调 map_push --all）写好了但暂时没接上。
 没跑完（任务连续失败、登录不了）时不关模拟器，留着现场排查，修好再执行 run，已完成的任务不会重跑。
 每次的进度追加到 log/daily_run.txt，最后一行是「结果: 完成」或「结果: 失败，……」。
 """
@@ -30,6 +31,9 @@ APP = '/Applications/BlueStacks.app'
 BLUESTACKS_CONF = '/Users/Shared/Library/Application Support/BlueStacks/bluestacks.conf'
 BOOT_TIMEOUT = 300
 LOGIN_RETRY = 2
+# 推图脚本自己到 90 分钟就不开新区域，这里是卡死时的兜底
+PUSH_TIMEOUT = 2 * 60 * 60
+PUSH_LOG = os.path.join(ROOT, 'log', 'map_push.txt')
 
 LABEL = 'local.zjcs.daily'
 PLIST = os.path.expanduser(f'~/Library/LaunchAgents/{LABEL}.plist')
@@ -164,6 +168,22 @@ def last_message():
     return read_runtime(CONFIG).get('message') or '看 log/ 里当天的日志'
 
 
+def push_maps():
+    """日常跑完后推大地图，输出留在 log/map_push.txt（每次覆盖）"""
+    say('推大地图')
+    with open(PUSH_LOG, 'w', encoding='utf-8') as f:
+        try:
+            code = subprocess.run([sys.executable, '-m', 'dev_tools.map_push', '--all', '--config', CONFIG], cwd=ROOT,
+                                  stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                  timeout=PUSH_TIMEOUT).returncode
+        except subprocess.TimeoutExpired:
+            say(f'推图超过 {PUSH_TIMEOUT // 3600} 小时，已结束它')
+            return
+    with open(PUSH_LOG, encoding='utf-8', errors='replace') as f:
+        summary = [line.split('|')[-1].strip() for line in f if '推图结束' in line or '推图停下' in line]
+    say(summary[-1] if summary else f'推图脚本异常退出（{code}），看 log/map_push.txt')
+
+
 def run():
     from module.config.config import ZjcsConfig
     from module.notify import notify
@@ -187,6 +207,7 @@ def run():
             raise DailyError(f'脚本停下了: {last_message()}')
         if pending := ZjcsConfig(CONFIG).pending_tasks():
             raise DailyError(f'还有任务没跑完: {", ".join(pending)}')
+        # 12-27 用户说先不推了：要接回去就调用 push_maps()
         stop_emulator()
     except Exception as e:
         reason = str(e) if isinstance(e, DailyError) else f'{type(e).__name__}: {e}'

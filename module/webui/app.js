@@ -356,7 +356,7 @@
     DailyDungeon: {
       sentence() {
         const buy = get('DailyDungeon', 'BuyExtra');
-        return '打最新解锁的副本，选能打的最高难度；' + (buy ? '买满次数，每天 4 场' : '不买次数，每天 2 场') + '；S 评级才领奖';
+        return '打最新解锁的副本，选能打的最高难度；' + (buy ? '买满次数，每天 4 场' : '不买次数，每天 2 场') + '；S 评级才领奖，连续 ' + get('DailyDungeon', 'STries') + ' 场没 S 后 A 也领';
       },
       cost: () => (get('DailyDungeon', 'BuyExtra') ? '250 晨星' : null),
       panel: dungeonPanel,
@@ -376,7 +376,7 @@
     Arena: {
       sentence() {
         const tk = get('Arena', 'BuyTickets');
-        return (tk > 0 ? '买 ' + tk + ' 张挑战券，' : '不买券，') + '扫荡最后一个对手 ' + get('Arena', 'Challenges') + ' 次';
+        return (tk > 0 ? '买 ' + tk + ' 张挑战券，' : '不买券，') + '扫荡最后一个对手 ' + get('Arena', 'Challenges') + ' 次；周一结算后用手上的券冲排名';
       },
       cost() {
         const a = arenaCost();
@@ -595,7 +595,10 @@
           () => (get('DailyDungeon', 'BuyExtra') ? '买满 2 次，每天打 4 场' : '不买，每天打 2 场'),
           h('span', { class: 'cost-note' }, icon('diamond', 11), '买 2 次共 250 晨星（第 1 次 100，第 2 次 150）')),
         h('p', { class: 'hint' }, '今天已经买过就不会重复买：价格对不上会取消。')),
-      rules('打最新解锁的副本（列表最下面那个；最后一章还没解锁时是它上面那个），选能打的最高难度。', 'S 评级才领奖；不是 S 就不领、重新匹配，一直打到领奖次数用完。'),
+      field('连续几场没打出 S 后，A 也领奖？',
+        h('div', { class: 'inline' }, stepper('DailyDungeon', 'STries', { min: 0, max: 99, label: '场数' })),
+        h('p', { class: 'hint' }, '降级后这一轮都接受 A；0 表示一开始就接受 A，填很大就是只领 S。')),
+      rules('打最新解锁的副本（列表最下面那个；最后一章还没解锁时是它上面那个），选能打的最高难度。', 'S 评级才领奖，连续几场没 S 后 A 也领；评级不够就不领、重新匹配，一直打到领奖次数用完。'),
     ];
   }
 
@@ -625,7 +628,7 @@
           })),
         field('挑战几次？',
           h('div', { class: 'inline' }, stepper('Arena', 'Challenges', { min: 0, max: 10, label: '挑战次数' }), h('span', { class: 'unit' }, '次')),
-          h('p', { class: 'hint' }, '每次挑战列表里最后一个对手，扫荡直接出结果。'))),
+          h('p', { class: 'hint' }, '每次挑战列表里最后一个对手，扫荡直接出结果。周一结算后改为把手上的券全部拿来冲排名，不买券。'))),
       h('p', { class: 'hint' }, '挑战券每天限购 8 张，一张比一张贵。'),
     ];
   }

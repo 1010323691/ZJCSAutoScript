@@ -48,8 +48,8 @@ class ShopUI(HomeScene):
         self.ui_goto(page_home, skip_first_screenshot=True)
         for _ in self.scene_steps(6):
             self.wait_invite_gone()
-            # 场景有昼夜循环，两套模板都试
-            for board in (MERCHANT_BOARD, MERCHANT_BOARD_DAY):
+            # 场景有昼夜循环，两套模板都试；招牌左半会被角色挡住，再试只取右半的
+            for board in (MERCHANT_BOARD, MERCHANT_BOARD_DAY, MERCHANT_BOARD_RIGHT):
                 sim = board.match_region(self.device.image, MERCHANT_REGION, similarity=0.8)
                 if sim > 0.8:
                     break

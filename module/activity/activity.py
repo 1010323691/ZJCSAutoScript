@@ -4,7 +4,7 @@ from module.activity.assets import *
 from module.base.timer import Timer
 from module.logger import logger
 from module.ui.assets import BATTLE_RESULT_CLOSE, BATTLE_ROUND
-from module.ui.page import page_holy_beast, page_twin_shadow
+from module.ui.page import page_holy_beast, page_home, page_twin_shadow
 from module.ui.ui import UI
 
 # 进度条上三个宝箱红点所在的范围（不含底部页签上的红点）
@@ -53,6 +53,10 @@ class MatchActivity(UI):
                     self.device.click(BATTLE_RESULT_CLOSE)
                     battle_finished = True
                     continue
+                # 12-29 起打完有时直接回家园而不是活动页，领奖励时会自己走回去
+                if battle_finished and self.ui_page_appear(page_home):
+                    logger.info('战斗结束后回到了家园')
+                    return True
                 if self.ui_page_appear(page):
                     if battle_finished:
                         logger.info('已回到活动页面')

@@ -3,7 +3,7 @@ import time
 
 from module.base.timer import Timer
 from module.exception import GameNotRunningError, RequestHumanTakeover
-from module.handler.assets import ANNOUNCE_CHECK, LOGIN_CHECK, MAP_BAG
+from module.handler.assets import ANNOUNCE_CHECK, INJURED, LOGIN_CHECK, LOGIN_CHECK2, MAP_BACK_EDGE, MAP_BAG
 from module.logger import logger
 from module.ui.assets import BACK_ARROW
 from module.ui.page import page_home
@@ -56,12 +56,16 @@ class LoginHandler(UI):
                 if self.ui_page_appear(page_home):
                     logger.info('登录完成，已在家园')
                     return True
+                if self.appear(INJURED, offset=(20, 20), interval=5):
+                    self.device.click(INJURED)
+                    continue
                 if self.appear(ANNOUNCE_CHECK, offset=(20, 20)):
                     # 公告弹窗：点左下返回关闭
                     if self.appear(BACK_ARROW, offset=(20, 20), interval=3):
                         self.device.click(BACK_ARROW)
                     continue
-                if self.appear(LOGIN_CHECK, offset=(20, 20), interval=5):
+                if self.appear(LOGIN_CHECK, offset=(20, 20), interval=5) \
+                        or self.appear(LOGIN_CHECK2, offset=(20, 20), interval=5):
                     self.device.click(LOGIN_CHECK)
                     continue
                 if self.resumed_activity():
@@ -91,6 +95,12 @@ class LoginHandler(UI):
             if self.appear_interval_ready(BACK_ARROW, interval=3):
                 logger.info('重启后回到了大地图，按左下返回')
                 self.device.click(BACK_ARROW)
+            return True
+        # 12-29 左下角的提示气泡盖住返回键，重启也不消失
+        if self.appear(MAP_BAG, offset=(10, 10)):
+            if self.appear_interval_ready(MAP_BACK_EDGE, interval=10):
+                logger.info('地图上认不出返回键，点它露出的上沿')
+                self.device.click(MAP_BACK_EDGE)
             return True
         if self.appear(LEAVE_CONFIRM, offset=(20, 20), interval=3):
             self.device.click(LEAVE_CONFIRM_OK)
